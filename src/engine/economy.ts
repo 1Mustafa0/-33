@@ -1,0 +1,435 @@
+import { GAME_BALANCE, type EconomicBuildingType } from '../config/balance';
+import type { Kingdom, ResourceKey, Resources, SoldierType } from '../types/game';
+
+export interface FacilityWorkerState {
+  id: string;
+  type: EconomicBuildingType;
+  level: number;
+  built: boolean;
+  hp: number;
+  workers: number;
+  lockedByPlayer: boolean;
+}
+
+export interface EconomyBreakdown {
+  grossIncomePerDay: Resources;
+  workerFoodUpkeepPerDay: number;
+  armyFoodUpkeepPerDay: number;
+  armyGoldUpkeepPerDay: number;
+  woodConsumedByForgePerDay: number;
+  netPerDay: Resources;
+  totalAssignedWorkers: number;
+  idleWorkers: number;
+}
+
+export function getFacilityCapacity(level: number): number {
+  return (
+    GAME_BALANCE.facilityBaseCapacity +
+    Math.max(0, level - 1) * GAME_BALANCE.facilityCapacityPerLevel
+  );
+}
+
+export function computeDailyEconomyBreakdown(
+  facilities: FacilityWorkerState[],
+  soldierCounts: Record<SoldierType, number>,
+  availableWoodStock = Infinity,
+  totalWorkers = GAME_BALANCE.totalWorkers,
+  occupiedKingdoms: Kingdom[] = []
+): EconomyBreakdown {
+  const gross: Resources = { food: 0, stone: 0, wood: 0, iron: 0, gold: 0 };
+  let totalAssignedWorkers = 0;
+
+  // First pass: calculate non-forge output so we know daily wood supply
+  for (const f of facilities) {
+    if (!f.built || f.hp <= 0) continue;
+    totalAssignedWorkers += f.workers;
+    if (f.type === 'forge') continue;
+    const rule = GAME_BALANCE.productionPerWorkerPerDay[f.type];
+    gross[rule.resource] += f.workers * rule.amount;
+  }
+
+  // Forge pass: each 1 iron consumes 1 wood; cannot consume more wood than stock + daily wood income
+  let woodConsumedByForgePerDay = 0;
+  const forge = facilities.find((f) => f.type === 'forge' && f.built && f.hp > 0);
+  if (forge && forge.workers > 0) {
+    const desiredIron = forge.workers * GAME_BALANCE.productionPerWorkerPerDay.forge.amount;
+    const maxSmeltable = Math.max(0, availableWoodStock + gross.wood);
+    const actualIron = Math.min(desiredIron, maxSmeltable);
+    gross.iron += actualIron;
+    woodConsumedByForgePerDay = actualIron * GAME_BALANCE.productionPerWorkerPerDay.forge.woodCostPerUnit;
+  }
+
+  // Daily tribute from occupied castles
+  for (const k of occupiedKingdoms) {
+    if (!k.occupied) continue;
+    gross.gold += GAME_BALANCE.campaign.dailyTributeGold;
+    gross[k.specialtyKey] += GAME_BALANCE.campaign.dailyTributeSpecialty;
+  }
+
+  const workerFoodUpkeepPerDay = totalWorkers * GAME_BALANCE.workerFoodPerDay;
+
+  let armyFoodUpkeepPerDay = 0;
+  let armyGoldUpkeepPerDay = 0;
+  (Object.keys(GAME_BALANCE.soldiers) as SoldierType[]).forEach((sType) => {
+    const count = soldierCounts[sType] ?? 0;
+    const upkeep = GAME_BALANCE.soldiers[sType].dailyUpkeep;
+    armyFoodUpkeepPerDay += count * upkeep.food;
+    armyGoldUpkeepPerDay += count * upkeep.gold;
+  });
+
+  const netPerDay: Resources = {
+    food: Number((gross.food - workerFoodUpkeepPerDay - armyFoodUpkeepPerDay).toFixed(2)),
+    stone: Number(gross.stone.toFixed(2)),
+    wood: Number((gross.wood - woodConsumedByForgePerDay).toFixed(2)),
+    iron: Number(gross.iron.toFixed(2)),
+    gold: Number((gross.gold - armyGoldUpkeepPerDay).toFixed(2)),
+  };
+
+  return {
+    grossIncomePerDay: gross,
+    workerFoodUpkeepPerDay,
+    armyFoodUpkeepPerDay,
+    armyGoldUpkeepPerDay,
+    woodConsumedByForgePerDay,
+    netPerDay,
+    totalAssignedWorkers,
+    idleWorkers: Math.max(0, totalWorkers - totalAssignedWorkers),
+  };
+}
+
+export function setFacilityWorkers(
+  facilities: FacilityWorkerState[],
+  facilityId: string,
+  requestedWorkers: number,
+  totalWorkers = GAME_BALANCE.totalWorkers,
+  manualLock = true
+): boolean {
+  const target = facilities.find((f) => f.id === facilityId);
+  if (!target || !target.built) return false;
+
+  const otherWorkers = facilities
+    .filter((f) => f.id !== facilityId && f.built)
+    .reduce((sum, f) => sum + f.workers, 0);
+
+  const maxAllowedByPool = Math.max(0, totalWorkers - otherWorkers);
+  const maxAllowedByCapacity = getFacilityCapacity(target.level);
+  const clamped = Math.max(
+    0,
+    Math.min(Math.round(requestedWorkers), maxAllowedByPool, maxAllowedByCapacity)
+  );
+
+  target.workers = clamped;
+  if (manualLock) {
+    target.lockedByPlayer = true;
+  }
+  return true;
+}
+
+export interface EconomyTickResult {
+  resources: Resources;
+  morale: number;
+  shortageActive: boolean;
+  desertionWarning: boolean;
+  desertedSoldiers: Partial<Record<SoldierType, number>>;
+}
+
+/**
+ * Advances economy and morale by dtSeconds (where 1 game day = GAME_BALANCE.dayDurationSec).
+ * Guarantees no resource ever becomes negative.
+ */
+export function stepEconomyAndMorale(
+  resources: Resources,
+  morale: number,
+  facilities: FacilityWorkerState[],
+  soldierCounts: Record<SoldierType, number>,
+  dtSeconds: number,
+  options?: { includeProduction?: boolean }
+): EconomyTickResult {
+  const includeProduction = options?.includeProduction ?? true;
+  const dayFraction = Math.max(0, dtSeconds) / GAME_BALANCE.dayDurationSec;
+  const breakdown = computeDailyEconomyBreakdown(
+    facilities,
+    soldierCounts,
+    resources.wood
+  );
+
+  const deltaPerDay: Resources = includeProduction
+    ? breakdown.netPerDay
+    : {
+        food: -(breakdown.workerFoodUpkeepPerDay + breakdown.armyFoodUpkeepPerDay),
+        gold: -breakdown.armyGoldUpkeepPerDay,
+        stone: 0,
+        wood: 0,
+        iron: 0,
+      };
+
+  const nextResources: Resources = { ...resources };
+  let shortageActive = false;
+
+  (Object.keys(nextResources) as ResourceKey[]).forEach((key) => {
+    const rawNext = nextResources[key] + deltaPerDay[key] * dayFraction;
+    if (
+      rawNext <= 0 &&
+      (key === 'food' || key === 'gold') &&
+      breakdown.netPerDay[key] < 0
+    ) {
+      shortageActive = true;
+    }
+    nextResources[key] = Math.max(0, rawNext);
+  });
+
+  // Also shortage if stock was already 0 with negative net
+  if (
+    (nextResources.food <= 0 && breakdown.netPerDay.food < 0) ||
+    (nextResources.gold <= 0 && breakdown.netPerDay.gold < 0)
+  ) {
+    shortageActive = true;
+  }
+
+  let nextMorale = morale;
+  if (shortageActive) {
+    nextMorale = Math.max(0, nextMorale - GAME_BALANCE.shortageMoraleDropPerDay * dayFraction);
+  } else if (nextResources.food > 0 && nextResources.gold > 0) {
+    nextMorale = Math.min(100, nextMorale + GAME_BALANCE.recoveryMoraleGainPerDay * dayFraction);
+  }
+
+  const desertionWarning =
+    nextMorale < GAME_BALANCE.moraleWarningThreshold &&
+    nextMorale >= GAME_BALANCE.moraleDesertionThreshold;
+
+  const desertedSoldiers: Partial<Record<SoldierType, number>> = {};
+  if (nextMorale < GAME_BALANCE.moraleDesertionThreshold) {
+    // 1 soldier deserts per day when morale stays under 40
+    const desertChance = dayFraction * 1.0;
+    if (desertChance >= 1 || (soldierCounts.spearman + soldierCounts.archer + soldierCounts.cavalry > 0 && nextMorale < 39.5 && dayFraction >= 0.5)) {
+      const order: SoldierType[] = ['cavalry', 'archer', 'spearman', 'engineer'];
+      for (const sType of order) {
+        if ((soldierCounts[sType] ?? 0) > 0) {
+          desertedSoldiers[sType] = 1;
+          break;
+        }
+      }
+    }
+  }
+
+  return {
+    resources: nextResources,
+    morale: Number(nextMorale.toFixed(2)),
+    shortageActive,
+    desertionWarning,
+    desertedSoldiers,
+  };
+}
+
+export type ResourceAlertSeverity = 'ok' | 'low' | 'critical';
+
+export interface ResourceAlertInfo {
+  threshold: number;
+  dailyConsumption: number;
+  severity: ResourceAlertSeverity;
+}
+
+export function getResourceAlerts(
+  resources: Resources,
+  breakdown: EconomyBreakdown
+): Record<ResourceKey, ResourceAlertInfo> {
+  const dailyConsumptionMap: Record<ResourceKey, number> = {
+    food: breakdown.workerFoodUpkeepPerDay + breakdown.armyFoodUpkeepPerDay,
+    gold: breakdown.armyGoldUpkeepPerDay,
+    wood: breakdown.woodConsumedByForgePerDay,
+    stone: 0,
+    iron: 0,
+  };
+
+  const result = {} as Record<ResourceKey, ResourceAlertInfo>;
+  (Object.keys(GAME_BALANCE.resourceSafety.minimumFloors) as ResourceKey[]).forEach((key) => {
+    const consumption = dailyConsumptionMap[key];
+    const ratioThreshold = Math.ceil(
+      consumption * GAME_BALANCE.resourceSafety.dailyConsumptionRatio
+    );
+    const threshold = Math.max(
+      GAME_BALANCE.resourceSafety.minimumFloors[key],
+      ratioThreshold
+    );
+    const current = resources[key];
+    let severity: ResourceAlertSeverity = 'ok';
+    if (current <= 0 || current <= threshold * 0.5) {
+      severity = 'critical';
+    } else if (current <= threshold) {
+      severity = 'low';
+    }
+    result[key] = {
+      threshold,
+      dailyConsumption: consumption,
+      severity,
+    };
+  });
+
+  return result;
+}
+
+export interface ResourceFlowLine {
+  label: string;
+  amount: number;
+}
+
+export interface ResourceFlowDetails {
+  incomeLines: ResourceFlowLine[];
+  consumptionLines: ResourceFlowLine[];
+  totalIncome: number;
+  totalConsumption: number;
+  net: number;
+  emptyConsumptionNote?: string;
+  emptyIncomeNote?: string;
+}
+
+export function getResourceFlowDetails(
+  key: ResourceKey,
+  facilities: FacilityWorkerState[],
+  soldierCounts: Record<SoldierType, number>,
+  breakdown: EconomyBreakdown,
+  occupiedKingdoms: Kingdom[] = []
+): ResourceFlowDetails {
+  const incomeLines: ResourceFlowLine[] = [];
+  const consumptionLines: ResourceFlowLine[] = [];
+
+  const getWorkers = (type: EconomicBuildingType) =>
+    facilities
+      .filter((f) => f.type === type && f.built && f.hp > 0)
+      .reduce((sum, f) => sum + f.workers, 0);
+
+  const facilityIncomeForKey =
+    key === 'food'
+      ? getWorkers('farm') * GAME_BALANCE.productionPerWorkerPerDay.farm.amount
+      : key === 'gold'
+      ? getWorkers('market') * GAME_BALANCE.productionPerWorkerPerDay.market.amount
+      : key === 'wood'
+      ? getWorkers('lumber') * GAME_BALANCE.productionPerWorkerPerDay.lumber.amount
+      : key === 'stone'
+      ? getWorkers('quarry') * GAME_BALANCE.productionPerWorkerPerDay.quarry.amount
+      : (() => {
+          const tributeIron = occupiedKingdoms
+            .filter((k) => k.occupied && k.specialtyKey === 'iron')
+            .reduce((s) => s + GAME_BALANCE.campaign.dailyTributeSpecialty, 0);
+          return Math.max(0, breakdown.grossIncomePerDay.iron - tributeIron);
+        })();
+
+  if (key === 'food') {
+    const w = getWorkers('farm');
+    if (facilityIncomeForKey > 0) {
+      incomeLines.push({
+        label: `الحقول والمزارع (${w} عامل)`,
+        amount: Number(facilityIncomeForKey.toFixed(1)),
+      });
+    }
+    consumptionLines.push({
+      label: `إطعام العمال (${GAME_BALANCE.totalWorkers} عامل)`,
+      amount: Number(breakdown.workerFoodUpkeepPerDay.toFixed(1)),
+    });
+    for (const sType of ['spearman', 'archer', 'cavalry', 'engineer'] as SoldierType[]) {
+      const cnt = soldierCounts[sType] ?? 0;
+      if (cnt > 0) {
+        const amt = Number((cnt * GAME_BALANCE.soldiers[sType].dailyUpkeep.food).toFixed(1));
+        consumptionLines.push({
+          label: `${GAME_BALANCE.soldiers[sType].name} (${cnt})`,
+          amount: amt,
+        });
+      }
+    }
+  } else if (key === 'gold') {
+    const w = getWorkers('market');
+    if (facilityIncomeForKey > 0) {
+      incomeLines.push({
+        label: `سوق القوافل (${w} عامل)`,
+        amount: Number(facilityIncomeForKey.toFixed(1)),
+      });
+    }
+    for (const sType of ['spearman', 'archer', 'cavalry', 'engineer'] as SoldierType[]) {
+      const cnt = soldierCounts[sType] ?? 0;
+      if (cnt > 0) {
+        const amt = Number((cnt * GAME_BALANCE.soldiers[sType].dailyUpkeep.gold).toFixed(1));
+        consumptionLines.push({
+          label: `رواتب ${GAME_BALANCE.soldiers[sType].name} (${cnt})`,
+          amount: amt,
+        });
+      }
+    }
+  } else if (key === 'wood') {
+    const w = getWorkers('lumber');
+    if (facilityIncomeForKey > 0) {
+      incomeLines.push({
+        label: `معسكر الأخشاب (${w} عامل)`,
+        amount: Number(facilityIncomeForKey.toFixed(1)),
+      });
+    }
+    if (breakdown.woodConsumedByForgePerDay > 0) {
+      const fw = getWorkers('forge');
+      consumptionLines.push({
+        label: `فحم المسبك والحدادة (${fw} عامل)`,
+        amount: Number(breakdown.woodConsumedByForgePerDay.toFixed(1)),
+      });
+    }
+  } else if (key === 'stone') {
+    const w = getWorkers('quarry');
+    if (facilityIncomeForKey > 0) {
+      incomeLines.push({
+        label: `محجر الصخور (${w} عامل)`,
+        amount: Number(facilityIncomeForKey.toFixed(1)),
+      });
+    }
+  } else if (key === 'iron') {
+    const w = getWorkers('forge');
+    if (facilityIncomeForKey > 0) {
+      incomeLines.push({
+        label: `المسبك والحدادة (${w} عامل)`,
+        amount: Number(facilityIncomeForKey.toFixed(1)),
+      });
+    }
+  }
+
+  for (const k of occupiedKingdoms) {
+    if (!k.occupied) continue;
+    let amt = 0;
+    if (key === 'gold') amt += GAME_BALANCE.campaign.dailyTributeGold;
+    if (key === k.specialtyKey) amt += GAME_BALANCE.campaign.dailyTributeSpecialty;
+    if (amt > 0) {
+      incomeLines.push({
+        label: `خراج ${k.name}`,
+        amount: amt,
+      });
+    }
+  }
+
+  const totalIncome = Number(
+    incomeLines.reduce((sum, l) => sum + l.amount, 0).toFixed(1)
+  );
+  const totalConsumption = Number(
+    consumptionLines.reduce((sum, l) => sum + l.amount, 0).toFixed(1)
+  );
+
+  const emptyIncomeNote =
+    incomeLines.length === 0
+      ? key === 'iron'
+        ? 'لا يوجد إنتاج حديد حالياً (وجّه عمالاً إلى المسبك)'
+        : 'لا يوجد عمال موجهون للإنتاج حالياً'
+      : undefined;
+
+  const emptyConsumptionNote =
+    consumptionLines.length === 0
+      ? key === 'wood'
+        ? 'لا يوجد استهلاك يومي مستمر (يُستهلك عند الصهر أو البناء)'
+        : 'لا يوجد استهلاك يومي مستمر (يُصرف في البناء والتدريب)'
+      : undefined;
+
+  return {
+    incomeLines,
+    consumptionLines,
+    totalIncome,
+    totalConsumption,
+    net: breakdown.netPerDay[key],
+    emptyIncomeNote,
+    emptyConsumptionNote,
+  };
+}
+
+
