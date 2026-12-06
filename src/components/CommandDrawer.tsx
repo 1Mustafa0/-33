@@ -19,6 +19,7 @@ import {
   Shield,
   Package,
 } from 'lucide-react';
+import ArtIcon from './ArtIcon';
 import { getStructureBlueprintInfo, STAGE1_BLUEPRINTS } from '../config/architecture';
 import { GAME_BALANCE, type EconomicBuildingType } from '../config/balance';
 import {
@@ -350,7 +351,13 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
               {selectedStruct ? (
                 <div className="flex flex-col gap-3">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
+                    <ArtIcon
+                      kind={selectedStruct.type}
+                      size={64}
+                      active
+                      muted={!selectedStruct.built}
+                    />
+                    <div className="min-w-0 flex-1">
                       <h3 className="font-display text-lg font-bold text-[#FFF8EB] leading-snug">
                         {selectedStruct.name}
                       </h3>
@@ -723,7 +730,8 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
               ) : isStorageYardSelected ? (
                 <div className="flex flex-col gap-3">
                   <div className="flex items-start justify-between gap-2">
-                    <div>
+                    <ArtIcon kind="storage" size={64} active />
+                    <div className="flex-1 min-w-0">
                       <h3 className="font-display text-lg font-bold text-[#FFF8EB]">
                         خزن الموارد والعتاد المركزي
                       </h3>
@@ -915,7 +923,8 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                     return (
                       <>
                         <div className="flex items-start justify-between gap-2">
-                          <div>
+                          <ArtIcon kind="house" size={64} active />
+                          <div className="flex-1 min-w-0">
                             <h3 className="font-display text-lg font-bold text-[#FFF8EB]">
                               {bp?.labelAr ?? `بيت الرعية #${selectedHouseIndex}`}
                             </h3>
@@ -1108,6 +1117,13 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                                 : 'bg-[#1A1612] border-[#D4A359]/16 text-[#D8CEBE] hover:border-[#D4A359]/40'
                             }`}
                           >
+                            <ArtIcon
+                              kind={s.type}
+                              size={52}
+                              active={active}
+                              muted={!s.built}
+                              className="self-center"
+                            />
                             <div className="flex items-center justify-between gap-1 w-full">
                               <span className="font-medium truncate">{s.name}</span>
                               <span className="font-num text-[10px] font-bold text-[#E2B46C] shrink-0">
@@ -1146,6 +1162,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                           : 'bg-[#1A1612] border-[#D4A359]/16 text-[#D8CEBE] hover:border-[#D4A359]/40'
                       }`}
                     >
+                      <ArtIcon kind="storage" size={52} active={isStorageYardSelected} className="self-center" />
                       <div className="flex items-center justify-between gap-1 w-full">
                         <span className="font-medium truncate flex items-center gap-1">
                           <Package className="w-3 h-3 text-[#E2B46C] shrink-0" />
@@ -1200,6 +1217,13 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                                 : 'bg-[#1A1612] border-[#D4A359]/16 text-[#D8CEBE] hover:border-[#D4A359]/40'
                             }`}
                           >
+                            <ArtIcon
+                              kind={s.type}
+                              size={52}
+                              active={active}
+                              muted={!s.built}
+                              className="self-center"
+                            />
                             <div className="flex items-center justify-between gap-1 w-full">
                               <span className="font-medium truncate">{s.name}</span>
                               <span
@@ -1573,7 +1597,10 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                 </div>
                 {state.trainingQueue.map((order) => (
                   <div key={order.id} className="flex items-center justify-between text-xs">
-                    <span className="text-[#EDE6D8]">{SOLDIER_SPECS[order.soldierType].name}</span>
+                    <span className="text-[#EDE6D8] inline-flex items-center gap-1.5">
+                      <ArtIcon kind={order.soldierType} size={22} />
+                      {SOLDIER_SPECS[order.soldierType].name}
+                    </span>
                     <span className="font-num text-[#B6A993]">{Math.ceil(order.remainingSec)}ث</span>
                   </div>
                 ))}
@@ -1604,15 +1631,20 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                   key={type}
                   className="command-card-surface p-3 rounded-xl border border-[#D4A359]/20 flex flex-col gap-2"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-display text-base font-bold text-[#FFF8EB]">
-                      {spec.name}
-                    </span>
-                    <span className="text-xs font-num font-bold text-[#E2B46C]">
-                      الحالي: {soldierCounts[type]}
-                    </span>
+                  <div className="flex items-center gap-3">
+                    <ArtIcon kind={type} size={72} active={elig.ok} />
+                    <div className="flex-1 min-w-0 flex flex-col gap-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-base font-bold text-[#FFF8EB]">
+                          {spec.name}
+                        </span>
+                        <span className="text-xs font-num font-bold text-[#E2B46C] shrink-0">
+                          الحالي: {soldierCounts[type]}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#A89B86] leading-relaxed">{spec.role}</p>
+                    </div>
                   </div>
-                  <p className="text-[11px] text-[#A89B86] leading-relaxed">{spec.role}</p>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-num">
                     <span className={popMet ? 'text-[#6EE7B7]' : 'text-[#FCA5A5]'}>
                       السكان: {spec.populationCost} {popMet ? 'متوفر' : '(ناقص)'}
