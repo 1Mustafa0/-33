@@ -6,6 +6,7 @@ import type {
   LogisticsFacilityId,
   ResourceKey,
   Resources,
+  WorkshopInventory,
 } from '../types/game';
 import { CITADEL_RING } from './isoGrid';
 
@@ -14,66 +15,84 @@ export interface GridPoint {
   gy: number;
 }
 
-// Strict courtyard -> 2-tile gate (30.5, 25.0) -> outside lanes (zero wall or building overlap)
+// Strict courtyard -> 2-tile gate (34.5, 25.0) -> outside lanes (zero wall or building overlap)
 export const QUARRY_PATH_OUT: GridPoint[] = [
-  { gx: 23.5, gy: 26.6 }, // North loading edge of storage_yard (22..24, 27..28)
+  { gx: 22.5, gy: 26.6 }, // North loading edge of storage_yard (21..23, 27..28)
   { gx: 26.4, gy: 26.5 }, // Open courtyard plaza intersection (26,26)
-  { gx: 26.4, gy: 25.2 }, // Royal Avenue junction
-  { gx: 28.8, gy: 25.0 }, // Gate interior approach
-  { gx: 30.5, gy: 25.0 }, // Center of 2-tile Gatehouse
-  { gx: 31.5, gy: 25.0 }, // East outer perimeter lane (gx=31, clear of farm 32..33)
-  { gx: 31.5, gy: 17.4 }, // North-east clear lane past wall corner
-  { gx: 24.8, gy: 17.3 }, // Quarry south loading apron (quarry 23..25, 14..16)
+  { gx: 26.4, gy: 25.0 }, // Royal Avenue junction
+  { gx: 33.0, gy: 25.0 }, // Gate interior approach
+  { gx: 34.5, gy: 25.0 }, // Center of 2-tile Gatehouse (gx=34)
+  { gx: 35.5, gy: 25.0 }, // East outer perimeter lane (gx=35, clear of farm 37..38)
+  { gx: 35.5, gy: 12.6 }, // North-east clear lane past wall corner
+  { gx: 24.8, gy: 12.5 }, // Quarry south loading apron (quarry 23..25, 9..11)
 ];
 export const QUARRY_PATH_BACK: GridPoint[] = [...QUARRY_PATH_OUT].reverse();
 
 export const FARM_PATH_TO_STORAGE: GridPoint[] = [
-  { gx: 31.8, gy: 20.5 }, // Farm west granary loading apron (farm 32..33, 19..21)
-  { gx: 31.5, gy: 24.6 }, // East outer road join
-  { gx: 30.5, gy: 24.7 }, // Through Gatehouse
+  { gx: 36.6, gy: 20.5 }, // Farm west granary loading apron (farm 37..38, 19..21)
+  { gx: 35.5, gy: 24.6 }, // East outer road join
+  { gx: 34.5, gy: 24.7 }, // Through Gatehouse
   { gx: 27.6, gy: 25.1 }, // Royal Avenue
   { gx: 26.4, gy: 25.3 }, // Royal Avenue / Plaza corner
   { gx: 26.4, gy: 26.5 }, // Courtyard intersection (26,26)
-  { gx: 24.4, gy: 26.7 }, // Storage yard grain sacks bay
+  { gx: 23.4, gy: 26.7 }, // Storage yard grain sacks bay
 ];
 
 export const LUMBER_PATH_TO_STORAGE: GridPoint[] = [
-  { gx: 17.2, gy: 25.5 }, // Lumber camp east loading trail (lumber 14..16, 23..25)
-  { gx: 17.2, gy: 31.4 }, // South-west outer forest corner
-  { gx: 31.4, gy: 31.4 }, // South perimeter lane (gy=31, clear of market 32..33)
-  { gx: 31.4, gy: 25.3 }, // Gate outer approach
-  { gx: 30.5, gy: 25.2 }, // Through Gatehouse
+  { gx: 12.4, gy: 25.5 }, // Lumber camp east loading trail (lumber 9..11, 23..25)
+  { gx: 12.4, gy: 35.4 }, // South-west outer forest corner
+  { gx: 35.4, gy: 35.4 }, // South perimeter lane (gy=35, clear of wall 34 & market 37..38)
+  { gx: 35.4, gy: 25.3 }, // Gate outer approach
+  { gx: 34.5, gy: 25.2 }, // Through Gatehouse
   { gx: 26.4, gy: 25.4 }, // Royal Avenue / Plaza corner
   { gx: 26.4, gy: 26.5 }, // Courtyard intersection (26,26)
-  { gx: 23.6, gy: 26.7 }, // Timber stack at storage yard
+  { gx: 22.8, gy: 26.7 }, // Timber stack at storage yard
 ];
 
 export const MARKET_PATH_TO_PLAZA: GridPoint[] = [
-  { gx: 24.5, gy: 31.6 }, // Caravan bazaar north loading carpet (market 23..25, 32..33)
-  { gx: 31.4, gy: 31.4 }, // Outer south-east trail
-  { gx: 31.4, gy: 25.1 }, // Gate exterior
-  { gx: 30.5, gy: 25.0 }, // Through Gatehouse
+  { gx: 24.5, gy: 36.6 }, // Caravan bazaar north loading carpet (market 23..25, 37..38)
+  { gx: 24.5, gy: 35.5 }, // South outer bazaar road
+  { gx: 35.4, gy: 35.5 }, // Outer south-east trail
+  { gx: 35.4, gy: 25.1 }, // Gate exterior
+  { gx: 34.5, gy: 25.0 }, // Through Gatehouse
   { gx: 26.6, gy: 25.1 }, // Royal Avenue
   { gx: 26.1, gy: 24.8 }, // Keep east grand steps treasury exchange
 ];
 
 export const FORGE_TO_FURNACE_PATH: GridPoint[] = [
-  { gx: 21.8, gy: 27.2 }, // Storage yard west fuel stack across gx=21 lane
-  { gx: 21.1, gy: 27.0 }, // Forge east hearth & anvil bay (forge 19..20, 26..27)
+  { gx: 20.8, gy: 27.2 }, // Storage yard west fuel stack across gx=20 lane
+  { gx: 20.1, gy: 27.0 }, // Forge east hearth & anvil bay (forge 18..19, 26..27)
 ];
 export const FORGE_TO_DEPOT_PATH: GridPoint[] = [...FORGE_TO_FURNACE_PATH].reverse();
+
+const POLYLINE_CACHE = new WeakMap<
+  GridPoint[],
+  { segLengths: number[]; total: number }
+>();
+
+function getPolylineMetrics(pts: GridPoint[]) {
+  let cached = POLYLINE_CACHE.get(pts);
+  if (!cached) {
+    const segLengths: number[] = new Array(Math.max(0, pts.length - 1));
+    let total = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const len = Math.hypot(pts[i + 1].gx - pts[i].gx, pts[i + 1].gy - pts[i].gy);
+      segLengths[i] = len;
+      total += len;
+    }
+    cached = { segLengths, total };
+    POLYLINE_CACHE.set(pts, cached);
+  }
+  return cached;
+}
 
 export function samplePolyline(
   pts: GridPoint[],
   t: number
 ): { gx: number; gy: number; dx: number; dy: number } {
-  const segLengths: number[] = [];
-  let total = 0;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const len = Math.hypot(pts[i + 1].gx - pts[i].gx, pts[i + 1].gy - pts[i].gy);
-    segLengths.push(len);
-    total += len;
-  }
+  if (pts.length === 0) return { gx: 0, gy: 0, dx: 0, dy: 1 };
+  if (pts.length === 1) return { gx: pts[0].gx, gy: pts[0].gy, dx: 0, dy: 1 };
+  const { segLengths, total } = getPolylineMetrics(pts);
   let target = Math.max(0, Math.min(1, t)) * total;
   for (let i = 0; i < segLengths.length; i++) {
     const len = segLengths[i];
@@ -90,6 +109,34 @@ export function samplePolyline(
   }
   const last = pts[pts.length - 1];
   return { gx: last.gx, gy: last.gy, dx: 0, dy: 1 };
+}
+
+export function samplePolylineReversed(
+  pts: GridPoint[],
+  t: number
+): { gx: number; gy: number; dx: number; dy: number } {
+  const n = pts.length;
+  if (n === 0) return { gx: 0, gy: 0, dx: 0, dy: 1 };
+  if (n === 1) return { gx: pts[0].gx, gy: pts[0].gy, dx: 0, dy: 1 };
+  const { segLengths, total } = getPolylineMetrics(pts);
+  let target = Math.max(0, Math.min(1, t)) * total;
+  for (let i = segLengths.length - 1; i >= 0; i--) {
+    const len = segLengths[i];
+    if (target <= len || i === 0) {
+      const localT = len > 0 ? target / len : 0;
+      const from = pts[i + 1];
+      const to = pts[i];
+      return {
+        gx: from.gx + (to.gx - from.gx) * localT,
+        gy: from.gy + (to.gy - from.gy) * localT,
+        dx: to.gx - from.gx,
+        dy: to.gy - from.gy,
+      };
+    }
+    target -= len;
+  }
+  const first = pts[0];
+  return { gx: first.gx, gy: first.gy, dx: 0, dy: 1 };
 }
 
 interface CarrierSpec {
@@ -287,6 +334,7 @@ export function createInitialLogisticsState(): {
   facilityBuffers: Resources;
   logisticsCarriers: LogisticsCarrier[];
   logisticsDeliveriesCount: number;
+  workshopInventory: WorkshopInventory;
 } {
   // Staggered initial carriers already hauling their first morning batch along the roads;
   // stockpiles start exact and ONLY rise when each carrier physically arrives at the castle!
@@ -304,6 +352,11 @@ export function createInitialLogisticsState(): {
     facilityBuffers: { food: 6, stone: 1, wood: 2, iron: 0, gold: 4 },
     logisticsCarriers: carriers,
     logisticsDeliveriesCount: 0,
+    workshopInventory: {
+      craftedTools: 14,
+      forgedWeapons: 10,
+      toolsProducedTotal: 14,
+    },
   };
 }
 
@@ -317,6 +370,246 @@ export function ensureLogisticsState(state: GameState): void {
   if (typeof state.logisticsDeliveriesCount !== 'number') {
     state.logisticsDeliveriesCount = 0;
   }
+  if (!state.workshopInventory) {
+    state.workshopInventory = {
+      craftedTools: 14,
+      forgedWeapons: 10,
+      toolsProducedTotal: 14,
+    };
+  }
+}
+
+export interface StorageBaySummary {
+  resourceKey: ResourceKey;
+  bayNameAr: string;
+  storageMethodAr: string;
+  sourceBuildingId: LogisticsFacilityId;
+  inDepot: number;
+  inTransit: number;
+  capacity: number;
+  fillPct: number;
+  statusLabelAr: 'ممتلئ' | 'وفرة' | 'متوازن' | 'شحيح' | 'فارغ';
+}
+
+export interface DetailedCarrierRouteSummary {
+  id: string;
+  facilityId: LogisticsFacilityId;
+  resourceKey: ResourceKey;
+  routeNameAr: string;
+  unitLabelAr: string;
+  phaseLabelAr: string;
+  cargoAmount: number;
+  active: boolean;
+  blocked: boolean;
+}
+
+export interface WarehouseInventorySummary {
+  craftedTools: number;
+  forgedWeapons: number;
+  ironIngots: number;
+  toolsProducedTotal: number;
+  activeCartsCount: number;
+  reserveCartsCount: number;
+  totalCartsCount: number;
+  keepLevel: number;
+  storageBays: StorageBaySummary[];
+  detailedRoutes: DetailedCarrierRouteSummary[];
+  cartRoster: Array<{
+    id: string;
+    label: string;
+    cargoLabel: string;
+    active: boolean;
+    blocked: boolean;
+  }>;
+}
+
+export function getWarehouseInventorySummary(state: GameState): WarehouseInventorySummary {
+  ensureLogisticsState(state);
+  const inv = state.workshopInventory!;
+  const carriers = state.logisticsCarriers ?? [];
+  const keepLevel = Math.max(
+    1,
+    state.structures.find((s) => s.type === 'keep' || s.id === 'keep_main')?.level ?? 1
+  );
+  const inTransitTotals = getTotalLogisticsInTransit(state);
+
+  const baySpecs: Array<{
+    resourceKey: ResourceKey;
+    bayNameAr: string;
+    storageMethodAr: string;
+    sourceBuildingId: LogisticsFacilityId;
+    baseCap: number;
+    stepCap: number;
+  }> = [
+    {
+      resourceKey: 'food',
+      bayNameAr: 'صومعة الغلال المسقوفة',
+      storageMethodAr: 'سقف قرميد معزول يحمي القمح والمؤن من الرطوبة',
+      sourceBuildingId: 'farm_1',
+      baseCap: 600,
+      stepCap: 250,
+    },
+    {
+      resourceKey: 'stone',
+      bayNameAr: 'ساحة الأحجار والرافعة',
+      storageMethodAr: 'رصيف حجري مقوى برافعة خشبية لصف الكتل',
+      sourceBuildingId: 'quarry_1',
+      baseCap: 500,
+      stepCap: 250,
+    },
+    {
+      resourceKey: 'wood',
+      bayNameAr: 'منصة الأخشاب والعوارض',
+      storageMethodAr: 'عوارض تهوية سفلية لمنع الرطوبة والتعفن',
+      sourceBuildingId: 'lumber_1',
+      baseCap: 500,
+      stepCap: 250,
+    },
+    {
+      resourceKey: 'iron',
+      bayNameAr: 'مظلة الحديد والترسانة',
+      storageMethodAr: 'رفوف جافة مسقوفة لحفظ السبائك والأدوات والعتاد',
+      sourceBuildingId: 'forge_1',
+      baseCap: 200,
+      stepCap: 100,
+    },
+    {
+      resourceKey: 'gold',
+      bayNameAr: 'خزينة الذهب والمقايضة',
+      storageMethodAr: 'صناديق بلوط مصفحة بالحديد لحفظ العملات والسبائك',
+      sourceBuildingId: 'market_1',
+      baseCap: 600,
+      stepCap: 250,
+    },
+  ];
+
+  const storageBays: StorageBaySummary[] = baySpecs.map((spec) => {
+    const inDepot = Math.floor(Math.max(0, state.resources[spec.resourceKey]));
+    const inTransit = Math.max(0, Math.round(inTransitTotals[spec.resourceKey]));
+    const capacity = spec.baseCap + (keepLevel - 1) * spec.stepCap;
+    const fillPct = Math.min(100, Math.round((inDepot / Math.max(1, capacity)) * 100));
+    let statusLabelAr: StorageBaySummary['statusLabelAr'] = 'متوازن';
+    if (inDepot < 1) statusLabelAr = 'فارغ';
+    else if (fillPct >= 90) statusLabelAr = 'ممتلئ';
+    else if (fillPct >= 60) statusLabelAr = 'وفرة';
+    else if (fillPct < 25) statusLabelAr = 'شحيح';
+
+    return {
+      resourceKey: spec.resourceKey,
+      bayNameAr: spec.bayNameAr,
+      storageMethodAr: spec.storageMethodAr,
+      sourceBuildingId: spec.sourceBuildingId,
+      inDepot,
+      inTransit,
+      capacity,
+      fillPct,
+      statusLabelAr,
+    };
+  });
+
+  const routeConfigs: Array<{
+    id: string;
+    facilityId: LogisticsFacilityId;
+    resourceKey: ResourceKey;
+    routeNameAr: string;
+    unitLabelAr: string;
+  }> = [
+    {
+      id: 'carrier_farm_barrow',
+      facilityId: 'farm_1',
+      resourceKey: 'food',
+      routeNameAr: 'المزرعة ← صومعة الغلال',
+      unitLabelAr: 'عربة مؤن',
+    },
+    {
+      id: 'carrier_quarry_ox',
+      facilityId: 'quarry_1',
+      resourceKey: 'stone',
+      routeNameAr: 'المحجر ← ساحة الأحجار',
+      unitLabelAr: 'عربة ثيران',
+    },
+    {
+      id: 'carrier_lumber_porter',
+      facilityId: 'lumber_1',
+      resourceKey: 'wood',
+      routeNameAr: 'الغابة ← منصة الأخشاب',
+      unitLabelAr: 'حمّال أخشاب',
+    },
+    {
+      id: 'carrier_forge_runner',
+      facilityId: 'forge_1',
+      resourceKey: 'iron',
+      routeNameAr: 'المسبك ← مظلة الترسانة',
+      unitLabelAr: 'عربة حدادة',
+    },
+    {
+      id: 'carrier_market_mule',
+      facilityId: 'market_1',
+      resourceKey: 'gold',
+      routeNameAr: 'سوق القوافل ← الخزينة',
+      unitLabelAr: 'بغل قافلة',
+    },
+  ];
+
+  const detailedRoutes: DetailedCarrierRouteSummary[] = routeConfigs.map((cfg) => {
+    const carrier = carriers.find((c) => c.id === cfg.id);
+    const facility = state.structures.find((s) => s.id === cfg.facilityId);
+    const hasWorkers = Boolean(facility && facility.built && facility.hp > 0 && facility.workersAssigned > 0);
+    let phaseLabelAr = hasWorkers ? 'جاهز للانطلاق' : 'بانتظار عمال';
+    if (carrier) {
+      if (carrier.blockedByGate) phaseLabelAr = 'متوقف عند البوابة';
+      else if (carrier.phase === 'to_source') phaseLabelAr = 'متجه للمصدر';
+      else if (carrier.phase === 'loading') phaseLabelAr = 'تحميل بالموقع';
+      else if (carrier.phase === 'to_depot') phaseLabelAr = 'قيد النقل للمخزن';
+      else phaseLabelAr = 'تفريغ بالخزن';
+    }
+    return {
+      id: cfg.id,
+      facilityId: cfg.facilityId,
+      resourceKey: cfg.resourceKey,
+      routeNameAr: cfg.routeNameAr,
+      unitLabelAr: cfg.unitLabelAr,
+      phaseLabelAr,
+      cargoAmount: carrier ? Number(carrier.cargoAmount.toFixed(1)) : 0,
+      active: Boolean(carrier),
+      blocked: Boolean(carrier?.blockedByGate),
+    };
+  });
+
+  const cartConfigs: Array<{ id: string; label: string; cargoLabel: string }> = [
+    { id: 'carrier_forge_runner', label: 'عربة المسبك والأدوات', cargoLabel: 'سبائك حديد وأدوات' },
+    { id: 'carrier_farm_barrow', label: 'عربة المؤن والحبوب', cargoLabel: 'أكياس قمح ومؤن' },
+    { id: 'carrier_quarry_ox', label: 'عربة الثيران للمحجر', cargoLabel: 'كتل حجرية' },
+  ];
+
+  const cartRoster = cartConfigs.map((cfg) => {
+    const carrier = carriers.find((c) => c.id === cfg.id);
+    return {
+      id: cfg.id,
+      label: cfg.label,
+      cargoLabel: cfg.cargoLabel,
+      active: Boolean(carrier),
+      blocked: Boolean(carrier?.blockedByGate),
+    };
+  });
+
+  const activeCartsCount = cartRoster.filter((c) => c.active).length;
+  const totalCartsCount = 5; // 3 core haulers + 2 staged spare handcarts in yard & smithy
+  const reserveCartsCount = Math.max(0, totalCartsCount - activeCartsCount);
+
+  return {
+    craftedTools: Math.floor(inv.craftedTools),
+    forgedWeapons: Math.floor(inv.forgedWeapons),
+    ironIngots: Math.floor(state.resources.iron),
+    toolsProducedTotal: Math.floor(inv.toolsProducedTotal),
+    activeCartsCount,
+    reserveCartsCount,
+    totalCartsCount,
+    keepLevel,
+    storageBays,
+    detailedRoutes,
+    cartRoster,
+  };
 }
 
 export function getTotalLogisticsInTransit(state: GameState): Resources {
@@ -329,15 +622,20 @@ export function getTotalLogisticsInTransit(state: GameState): Resources {
     gold: state.facilityBuffers.gold,
   };
   for (const c of state.logisticsCarriers) {
-    totals[c.resource] += c.cargoAmount;
-    if (c.woodReserved > 0) {
+    if (!c.forgingImported) {
+      totals[c.resource] += c.cargoAmount;
+    }
+    if (c.woodReserved > 0 && !c.forgingImported) {
       totals.iron += c.woodReserved;
+    }
+    if (c.ironReserved && c.ironReserved > 0) {
+      totals.iron += c.ironReserved;
     }
   }
   return totals;
 }
 
-const GATE_WALL_X = CITADEL_RING.gateX + 0.5; // 30.5
+const GATE_WALL_X = CITADEL_RING.gateX + 0.5; // 34.5
 
 function wouldCrossClosedGate(
   curGx: number,
@@ -355,7 +653,10 @@ function wouldCrossClosedGate(
 export function stepCastleLogistics(state: GameState, dt: number): void {
   ensureLogisticsState(state);
 
-  const hasActiveSiege = state.units.some((u) => u.faction === 'enemy' && u.hp > 0);
+  const worldMods = state.worldSummary?.modifiers;
+  const hasActiveSiege =
+    state.units.some((u) => u.faction === 'enemy' && u.hp > 0) ||
+    state.gateEmergencyMode === 'sealed';
 
   const getFacility = (id: LogisticsFacilityId) =>
     state.structures.find((s) => s.id === id);
@@ -366,8 +667,10 @@ export function stepCastleLogistics(state: GameState, dt: number): void {
     if (!f || !f.built || f.hp <= 0 || f.workersAssigned <= 0) continue;
     const rule = GAME_BALANCE.productionPerWorkerPerDay[f.type as EconomicBuildingType];
     if (!rule) continue;
-    const perSec = (f.workersAssigned * rule.amount) / GAME_BALANCE.dayDurationSec;
-    const cap = Math.max(120, f.workersAssigned * rule.amount * 3);
+    const resMod = worldMods ? worldMods[rule.resource] ?? 1 : 1;
+    if (resMod <= 0) continue;
+    const perSec = (f.workersAssigned * rule.amount * resMod) / GAME_BALANCE.dayDurationSec;
+    const cap = Math.max(120, f.workersAssigned * rule.amount * resMod * 3);
     state.facilityBuffers[rule.resource] = Math.min(
       cap,
       state.facilityBuffers[rule.resource] + perSec * dt
@@ -386,7 +689,11 @@ export function stepCastleLogistics(state: GameState, dt: number): void {
     } else if (!shouldBeActive && existingIdx !== -1) {
       const existing = state.logisticsCarriers[existingIdx];
       // Let carrier finish if it already holds cargo or reserved fuel; remove once empty
-      if (existing.cargoAmount <= 0.01 && existing.woodReserved <= 0.01) {
+      if (
+        existing.cargoAmount <= 0.01 &&
+        existing.woodReserved <= 0.01 &&
+        (existing.ironReserved ?? 0) <= 0.01
+      ) {
         state.logisticsCarriers.splice(existingIdx, 1);
       }
     }
@@ -403,24 +710,54 @@ export function stepCastleLogistics(state: GameState, dt: number): void {
     carrier.blockedByGate = false;
 
     if (carrier.phase === 'to_source') {
-      // Forge runner reserves 1 wood per 1 iron before walking from storage to furnace
-      if (carrier.kind === 'forge_runner' && carrier.progress === 0 && carrier.woodReserved <= 0) {
+      // Forge runner reserves wood (and imported iron if no local veins) before walking to furnace
+      if (
+        carrier.kind === 'forge_runner' &&
+        carrier.progress === 0 &&
+        carrier.woodReserved <= 0 &&
+        (carrier.ironReserved ?? 0) <= 0
+      ) {
         if (workers <= 0) continue;
-        const desiredBatch = Number(
-          Math.max(0.5, (workers * 1) / GAME_BALANCE.dayDurationSec * 4.8).toFixed(2)
-        );
-        if (state.resources.wood < 0.5) {
-          // Wait at storage depot until timber carrier delivers wood
-          const pt = samplePolyline(spec.toSourcePath, 0);
-          carrier.gx = pt.gx;
-          carrier.gy = pt.gy;
-          carrier.dx = pt.dx;
-          carrier.dy = pt.dy;
-          continue;
+        const ironMod = worldMods ? worldMods.iron ?? 1 : 1;
+        if (ironMod > 0) {
+          const desiredBatch = Number(
+            Math.max(0.5, ((workers * 1 * ironMod) / GAME_BALANCE.dayDurationSec) * 4.8).toFixed(2)
+          );
+          if (state.resources.wood < 0.5) {
+            // Wait at storage depot until timber carrier delivers wood
+            const pt = samplePolyline(spec.toSourcePath, 0);
+            carrier.gx = pt.gx;
+            carrier.gy = pt.gy;
+            carrier.dx = pt.dx;
+            carrier.dy = pt.dy;
+            continue;
+          }
+          const woodTaken = Math.min(state.resources.wood, desiredBatch);
+          state.resources.wood = Math.max(0, state.resources.wood - woodTaken);
+          carrier.woodReserved = woodTaken;
+          carrier.ironReserved = 0;
+          carrier.forgingImported = false;
+        } else {
+          // No mountain iron veins nearby: cannot extract raw iron!
+          // Can only smith stocked/imported iron ingots + wood into crafted tools & weapons.
+          const desiredBatch = Number(
+            Math.max(0.5, ((workers * 1) / GAME_BALANCE.dayDurationSec) * 4.8).toFixed(2)
+          );
+          if (state.resources.wood < 0.5 || state.resources.iron < 0.5) {
+            const pt = samplePolyline(spec.toSourcePath, 0);
+            carrier.gx = pt.gx;
+            carrier.gy = pt.gy;
+            carrier.dx = pt.dx;
+            carrier.dy = pt.dy;
+            continue;
+          }
+          const batchTaken = Math.min(state.resources.wood, state.resources.iron, desiredBatch);
+          state.resources.wood = Math.max(0, state.resources.wood - batchTaken);
+          state.resources.iron = Math.max(0, state.resources.iron - batchTaken);
+          carrier.woodReserved = batchTaken;
+          carrier.ironReserved = batchTaken;
+          carrier.forgingImported = true;
         }
-        const woodTaken = Math.min(state.resources.wood, desiredBatch);
-        state.resources.wood = Math.max(0, state.resources.wood - woodTaken);
-        carrier.woodReserved = woodTaken;
       }
 
       const nextProg = Math.min(1, carrier.progress + dt / spec.toSourceSec);
@@ -450,8 +787,11 @@ export function stepCastleLogistics(state: GameState, dt: number): void {
 
       if (carrier.progress >= 1) {
         if (carrier.kind === 'forge_runner') {
-          carrier.cargoAmount = carrier.woodReserved;
+          carrier.cargoAmount = carrier.forgingImported
+            ? carrier.ironReserved ?? carrier.woodReserved
+            : carrier.woodReserved;
           carrier.woodReserved = 0;
+          carrier.ironReserved = 0;
           carrier.phase = 'to_depot';
           carrier.progress = 0;
         } else {
@@ -490,26 +830,46 @@ export function stepCastleLogistics(state: GameState, dt: number): void {
         // Only here does the stockpile increase!
         if (carrier.cargoAmount > 0) {
           const delivered = carrier.cargoAmount;
-          state.resources[carrier.resource] += delivered;
+          const isImportedSmithing =
+            carrier.kind === 'forge_runner' && Boolean(carrier.forgingImported);
+          if (!isImportedSmithing) {
+            state.resources[carrier.resource] += delivered;
+          }
           state.logisticsDeliveriesCount += 1;
+
+          if (carrier.kind === 'forge_runner' && state.workshopInventory) {
+            const toolsMade = Math.max(1, Math.round(delivered * 2));
+            const weaponsMade = Math.max(1, Math.round(delivered * 1.4));
+            state.workshopInventory.craftedTools += toolsMade;
+            state.workshopInventory.forgedWeapons += weaponsMade;
+            state.workshopInventory.toolsProducedTotal += toolsMade;
+          }
 
           const displayAmt =
             delivered >= 10
               ? Math.round(delivered)
               : Number(delivered.toFixed(1));
           if (displayAmt > 0) {
+            const toolsMadeLabel = Math.max(1, Math.round(delivered * 2));
+            const weaponsMadeLabel = Math.max(1, Math.round(delivered * 1.4));
             state.floatingTexts.push({
               id: `dlv_${state.logisticsDeliveriesCount}_${carrier.id}`,
               x: 500,
               y: 340,
               gx: nextPt.gx,
               gy: nextPt.gy,
-              text: `+${displayAmt} ${spec.deliveryTextLabel}`,
+              text:
+                carrier.kind === 'forge_runner'
+                  ? isImportedSmithing
+                    ? `+${weaponsMadeLabel} أسلحة و${toolsMadeLabel} أدوات`
+                    : `+${displayAmt} حديد وأدوات`
+                  : `+${displayAmt} ${spec.deliveryTextLabel}`,
               color: spec.deliveryColor,
               life: 1.35,
             });
           }
           carrier.cargoAmount = 0;
+          carrier.forgingImported = false;
         }
         carrier.phase = 'unloading';
         carrier.progress = 0;

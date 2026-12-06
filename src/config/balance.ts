@@ -5,8 +5,26 @@ export const GAME_BALANCE = {
   dayDurationSec: 10, // يوم اللعبة = 10 ثوانٍ
   combatStepSec: 1, // القتال يُحسب كل ثانية
 
-  // Workers & Capacity
+  // Workers, Population, Families & Housing Equations
   totalWorkers: 40,
+  startingPopulation: 44, // 40 assigned workers + 4 free townsfolk ready for work or recruitment
+  basePopulationCap: 48,
+  populationCapPerKeepLevel: 8,
+  demographics: {
+    membersPerHouse: 6, // كل 6 أفراد من الرعية يحتاجون بيتاً واحداً: بيوت مطلوبة = ceil(رعية / 6)
+    startingBuiltHouses: 7, // 7 × 6 = 42 سعة أولية مقابل 44 من الرعية (عجز مبدئي بيت واحد لتوضيح الحاجة)
+    maxHouses: 14, // أقصى عدد مخططات بيوت في الساحة الموسعة (سعة 84 فرداً)
+    houseBuildCost: { wood: 30, stone: 20, gold: 15 } satisfies Partial<Resources>,
+    royalFamilyCount: 5, // أفراد العائلة الحاكمة المقيمة في القصبة الملكية
+    baseDailyBirthFraction: 0.024, // معدل التكاثر الأساسي اليومي لكل فرد
+    naturalDeathFraction: 0.006, // معدل الوفاة الطبيعية اليومي
+    exposureDeathPerUnhoused: 0.045, // وفيات يومية إضافية لكل فرد بلا مأوى
+    famineDeathFraction: 0.055, // وفيات يومية عند انعدام المؤن تماماً
+    lowFoodDeathFraction: 0.015, // وفيات سوء التغذية عند انخفاض المؤن دون 15
+    siegeStressDeathFraction: 0.008, // إجهاد الحصار اليومي
+    lowMoraleDeathFraction: 0.012, // وفيات الإهمال عند انهيار المعنويات دون 35
+    wellSanitationFactor: 0.7, // بئر الساحة يقلص الوفيات الطبيعية والعراء بنسبة 30%
+  },
   workerFoodPerDay: 0.5,
   facilityBaseCapacity: 30,
   facilityCapacityPerLevel: 10,
@@ -102,12 +120,15 @@ export const GAME_BALANCE = {
     },
   },
 
-  // Soldiers (Section 4)
+  // Soldiers (Section 4) — logically linked to manpower, forged weapons/tools, gold, materials & provisions
   soldiers: {
     spearman: {
       name: 'حرس الرماح',
       startingCount: 15,
-      trainCost: { gold: 30, iron: 5 } satisfies Partial<Resources>,
+      trainCost: { gold: 25, wood: 5, food: 5 } satisfies Partial<Resources>,
+      weaponsRequired: 1,
+      toolsRequired: 0,
+      populationCost: 1,
       dailyUpkeep: { food: 1, gold: 0.5 },
       hp: 150,
       attack: 18,
@@ -120,7 +141,10 @@ export const GAME_BALANCE = {
     archer: {
       name: 'رماة الأسهم',
       startingCount: 10,
-      trainCost: { gold: 25, wood: 10 } satisfies Partial<Resources>,
+      trainCost: { gold: 25, wood: 15, food: 5 } satisfies Partial<Resources>,
+      weaponsRequired: 1,
+      toolsRequired: 0,
+      populationCost: 1,
       dailyUpkeep: { food: 1, gold: 0.6 },
       hp: 95,
       attack: 20,
@@ -133,7 +157,10 @@ export const GAME_BALANCE = {
     cavalry: {
       name: 'الفرسان',
       startingCount: 3,
-      trainCost: { gold: 80, iron: 15 } satisfies Partial<Resources>,
+      trainCost: { gold: 80, iron: 5, food: 10 } satisfies Partial<Resources>,
+      weaponsRequired: 2,
+      toolsRequired: 0,
+      populationCost: 1,
       dailyUpkeep: { food: 2, gold: 1.5 },
       hp: 230,
       attack: 34,
@@ -146,7 +173,10 @@ export const GAME_BALANCE = {
     engineer: {
       name: 'المهندسون',
       startingCount: 3,
-      trainCost: { gold: 40, iron: 5 } satisfies Partial<Resources>,
+      trainCost: { gold: 35, wood: 10, food: 5 } satisfies Partial<Resources>,
+      weaponsRequired: 0,
+      toolsRequired: 2,
+      populationCost: 1,
       dailyUpkeep: { food: 1, gold: 1 },
       hp: 110,
       attack: 5,
@@ -165,6 +195,9 @@ export const GAME_BALANCE = {
       name: string;
       startingCount: number;
       trainCost: Partial<Resources>;
+      weaponsRequired: number;
+      toolsRequired: number;
+      populationCost: number;
       dailyUpkeep: { food: number; gold: number };
       hp: number;
       attack: number;

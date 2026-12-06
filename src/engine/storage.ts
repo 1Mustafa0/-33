@@ -1,5 +1,6 @@
 import type { GameState } from '../types/game';
 import { ensureLogisticsState } from './logistics';
+import { ensureSiegeCivilianState, ensureWorldState } from './simulation';
 
 const STORAGE_KEY = 'citadel_of_kingdoms_save_v1';
 
@@ -34,6 +35,9 @@ export function loadGameFromStorage(): SavedGameEnvelope | null {
     const parsed = JSON.parse(raw) as SavedGameEnvelope;
     if (!parsed || parsed.version !== 1 || !parsed.state) return null;
     ensureLogisticsState(parsed.state);
+    ensureSiegeCivilianState(parsed.state);
+    ensureWorldState(parsed.state);
+    parsed.seed = parsed.state.seed;
     return parsed;
   } catch {
     return null;

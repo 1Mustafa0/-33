@@ -3,7 +3,13 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-import { GeminiKeyPool, loadGeminiApiKeys } from './src/server/geminiKeyPool';
+import {
+  GeminiKeyPool,
+  formatGeminiError,
+  isDeadlineOrTimeoutError,
+  isRetryableGeminiError,
+  loadGeminiApiKeys,
+} from './src/server/geminiKeyPool.ts';
 
 dotenv.config({ path: '.env.local' });
 dotenv.config();
@@ -14,11 +20,14 @@ const __dirname = path.dirname(__filename);
 const PORT = 3000;
 const keyPool = new GeminiKeyPool(loadGeminiApiKeys(process.env));
 
+const PRIMARY_TEXT_MODEL = 'gemini-4-hydrogen';
+const FAST_FALLBACK_MODEL = 'gemini-3.1-flash-lite';
+
 function createGeminiClient(apiKey: string): GoogleGenAI {
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
-      timeout: 12000,
+      timeout: 25000,
       headers: {
         'User-Agent': 'aistudio-build',
       },
@@ -26,87 +35,54 @@ function createGeminiClient(apiKey: string): GoogleGenAI {
   });
 }
 
-function formatGeminiError(error: unknown): { status: number; message: string } {
-  const raw = error instanceof Error ? error.message : String(error ?? '');
-  const lower = raw.toLowerCase();
-  const keyCount = keyPool.size;
-
-  if (lower.includes('api_key_invalid') || lower.includes('permission_denied') || lower.includes('403')) {
-    return {
-      status: 403,
-      message: 'تعذر التحقق من مفتاح Gemini API. يرجى مراجعة المفاتيح في Settings > Secrets.',
-    };
-  }
-  if (lower.includes('429') || lower.includes('resource_exhausted') || lower.includes('quota')) {
-    return {
-      status: 429,
-      message:
-        keyCount > 1
-          ? `تم استنفاد الحصة في جميع المفاتيح المضافة (${keyCount} مفاتيح) مؤقتاً (429). يرجى الانتظار قليلاً أو إضافة مفتاح مفعّل الفوترة من Settings > Secrets.`
-          : 'تم استنفاد الحصة اليومية المجانية لمفتاح Gemini API الحالي (429). أضف مفاتيح إضافية (GEMINI_API_KEY_2 إلى GEMINI_API_KEY_4) أو مفتاحاً مفعّل الفوترة في Settings > Secrets.',
-    };
-  }
-  if (lower.includes('404') || lower.includes('not_found')) {
-    return {
-      status: 404,
-      message: 'نموذج الذكاء الاصطناعي المطلوب غير متاح حالياً لهذا المفتاح.',
-    };
-  }
-  if (lower.includes('abort') || lower.includes('timeout')) {
-    return {
-      status: 504,
-      message: 'تأخر رد البلاط الملكي عن المدة المحددة (12 ثانية). يرجى المحاولة مرة أخرى.',
-    };
-  }
-  if (lower.includes('503') || lower.includes('unavailable') || lower.includes('high demand')) {
-    return {
-      status: 503,
-      message: 'يشهد البلاط الملكي (خادم الذكاء الاصطناعي) ضغطاً مؤقتاً الآن. يرجى المحاولة مرة أخرى بعد لحظات.',
-    };
-  }
-  return {
-    status: 500,
-    message: raw && !raw.startsWith('{') ? raw : 'حدث خطأ مؤقت أثناء التواصل مع البلاط الملكي. حاول مرة أخرى.',
-  };
+interface ModelAttemptSpec {
+  model: string;
+  thinkingConfig?: { thinkingLevel: ThinkingLevel };
+  timeoutMs: number;
 }
-
-function isRetryableGeminiError(error: unknown): boolean {
-  const raw = (error instanceof Error ? error.message : String(error ?? '')).toLowerCase();
-  return (
-    raw.includes('503') ||
-    raw.includes('unavailable') ||
-    raw.includes('high demand') ||
-    raw.includes('econnreset') ||
-    raw.includes('etimedout')
-  );
-}
-
-async function generateWithRetry<T>(fn: () => Promise<T>, maxAttempts = 2): Promise<T> {
-  let lastError: unknown;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      return await fn();
-    } catch (err) {
-      lastError = err;
-      if (attempt < maxAttempts && isRetryableGeminiError(err)) {
-        const delayMs = 500 * attempt;
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
-        continue;
-      }
-      throw err;
-    }
-  }
-  throw lastError;
-}
-
-const PRIMARY_TEXT_MODEL = 'gemini-4-hydrogen';
 
 async function generateTextWithKeyRotation<T>(
-  callModel: (ai: GoogleGenAI, model: string, thinkingLevel: ThinkingLevel) => Promise<T>
+  callModel: (ai: GoogleGenAI, spec: ModelAttemptSpec) => Promise<T>
 ): Promise<T> {
   return await keyPool.executeWithRotation(async (apiKey) => {
     const ai = createGeminiClient(apiKey);
-    return await generateWithRetry(() => callModel(ai, PRIMARY_TEXT_MODEL, ThinkingLevel.LOW), 2);
+    let lastError: unknown;
+
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      let spec: ModelAttemptSpec;
+      if (attempt === 1) {
+        spec = {
+          model: PRIMARY_TEXT_MODEL,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          timeoutMs: 18000,
+        };
+      } else if (attempt === 2 && !isDeadlineOrTimeoutError(lastError)) {
+        spec = {
+          model: PRIMARY_TEXT_MODEL,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          timeoutMs: 18000,
+        };
+      } else {
+        // Fallback to low-latency gemini-3.1-flash-lite (MINIMAL thinking default) after deadline/504 or repeated 503
+        spec = {
+          model: FAST_FALLBACK_MODEL,
+          timeoutMs: attempt === 2 ? 18000 : 15000,
+        };
+      }
+
+      try {
+        return await callModel(ai, spec);
+      } catch (err) {
+        lastError = err;
+        if (attempt < 3 && isRetryableGeminiError(err)) {
+          await new Promise((resolve) => setTimeout(resolve, 350 * attempt));
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    throw lastError;
   });
 }
 
@@ -222,10 +198,10 @@ async function startServer() {
         player.soldiers.engineer;
 
       const recentHistory = history
-        .slice(-10)
+        .slice(-8)
         .map((m) => {
           const role = m.sender === 'player' ? 'حاكم قلعة الصمود (اللاعب)' : m.sender === 'ruler' ? kingdom.rulerName : 'سجل البلاط';
-          return `${role}: ${m.text}`;
+          return `${role}: ${m.text.slice(0, 350)}`;
         })
         .join('\n');
 
@@ -257,14 +233,14 @@ async function startServer() {
 
       const prompt = `سجل المحادثة السابق:\n${recentHistory || 'لا يوجد حديث سابق.'}\n\nالخطاب الجديد من حاكم ${player.citadelName}:\n"${userMessage}"\nالإجراء الرسمي المرفق: ${proposedAction}${giftOffer ? ` | الهدية المعروضة: ${JSON.stringify(giftOffer)}` : ''}`;
 
-      const response = await generateTextWithKeyRotation((ai, model, thinkingLevel) =>
+      const response = await generateTextWithKeyRotation((ai, spec) =>
         ai.models.generateContent({
-          model,
+          model: spec.model,
           contents: prompt,
           config: {
-            abortSignal: AbortSignal.timeout(12000),
+            abortSignal: AbortSignal.timeout(spec.timeoutMs),
             systemInstruction,
-            thinkingConfig: { thinkingLevel },
+            ...(spec.thinkingConfig ? { thinkingConfig: spec.thinkingConfig } : {}),
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -326,7 +302,7 @@ async function startServer() {
       const parsed = JSON.parse(rawText);
       res.json(parsed);
     } catch (error) {
-      const formatted = formatGeminiError(error);
+      const formatted = formatGeminiError(error, keyPool.size);
       if (formatted.status === 500) {
         console.error('Diplomacy API error:', error);
       }
@@ -350,15 +326,15 @@ async function startServer() {
 التهديدات القادمة على الخريطة: ${body.incomingSiegesCount} جيش قادم بقوة تقديرية ${body.nextEnemyPower}
 الممالك المجاورة: ${body.kingdoms.map((k) => `${k.name} (${k.stance}, علاقة ${k.relation}, قوة ${k.militaryPower})`).join(' | ')}`;
 
-      const response = await generateTextWithKeyRotation((ai, model, thinkingLevel) =>
+      const response = await generateTextWithKeyRotation((ai, spec) =>
         ai.models.generateContent({
-          model,
+          model: spec.model,
           contents: prompt,
           config: {
-            abortSignal: AbortSignal.timeout(12000),
+            abortSignal: AbortSignal.timeout(spec.timeoutMs),
             systemInstruction:
               'أنت كبير المستشارين العسكريين ومهندس الحصون في قلعة عربية تاريخية في المرحلة الأولى (المعسكر المحصّن 20×20). المباني المفتوحة حالياً فقط هي: الحقول، المحجر، معسكر الأخشاب، السوق، الثكنات، السور، والبوابة. يُمنع اقتراح أي مبنى غير مفتوح مثل برج الرماة أو المنجنيق أو قدر الزيت أو المسبك. قدّم تحليلاً واقعياً ومختصراً مع 3 إجراءات قابلة للتنفيذ فوراً.',
-            thinkingConfig: { thinkingLevel },
+            ...(spec.thinkingConfig ? { thinkingConfig: spec.thinkingConfig } : {}),
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -398,7 +374,7 @@ async function startServer() {
 
       res.json(JSON.parse(rawText));
     } catch (error) {
-      const formatted = formatGeminiError(error);
+      const formatted = formatGeminiError(error, keyPool.size);
       if (formatted.status === 500) {
         console.error('Steward API error:', error);
       }
@@ -415,7 +391,11 @@ async function startServer() {
   } else {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        allowedHosts: true,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

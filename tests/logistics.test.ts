@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createInitialGameState, stepGameSimulation } from '../src/engine/simulation';
-import { getTotalLogisticsInTransit } from '../src/engine/logistics';
+import { getTotalLogisticsInTransit, getWarehouseInventorySummary } from '../src/engine/logistics';
 
 // 1. Stockpiles MUST NOT increase while carriers are still mid-route
 const state = createInitialGameState('normal', 12345);
@@ -122,6 +122,73 @@ assert.ok(
   forgeState.resources.iron > initIron,
   'Iron increases once forge runner arrives at storage depot with smelted ingots'
 );
+const forgeWarehouse = getWarehouseInventorySummary(forgeState);
+assert.ok(
+  forgeWarehouse.craftedTools > 14,
+  `Crafted tools should increase after forge deliveries (got ${forgeWarehouse.craftedTools})`
+);
+assert.ok(
+  forgeWarehouse.forgedWeapons > 10,
+  `Forged weapons should increase after forge deliveries (got ${forgeWarehouse.forgedWeapons})`
+);
+assert.ok(
+  forgeWarehouse.cartRoster.some((c) => c.id === 'carrier_forge_runner' && c.active),
+  'Forge transport cart must be active when smithy workers are assigned'
+);
+
+// 5. Source-gated extraction: on seed 12345 (0 iron veins nearby), forge CANNOT conjure raw iron out of wood;
+// once iron is imported into storage, forge smiths weapons/tools using imported iron + wood without duplicating raw iron.
+const noIronState = createInitialGameState('normal', 12345);
+noIronState.phase = 'PLAYING';
+assert.equal(noIronState.worldSummary?.nearbyCounts.iron ?? 0, 0, 'Seed 12345 must have 0 nearby iron veins');
+assert.equal(noIronState.worldSummary?.modifiers.iron, 0, 'Seed 12345 must have 0x raw iron modifier');
+
+const noIronForge = noIronState.structures.find((s) => s.id === 'forge_1')!;
+noIronForge.workersAssigned = 4;
+noIronState.resources.iron = 0;
+const toolsBeforeEmpty = getWarehouseInventorySummary(noIronState).craftedTools;
+
+for (let i = 0; i < 140; i++) {
+  stepGameSimulation(noIronState, 0.05); // 7.0s
+}
+assert.equal(
+  noIronState.resources.iron,
+  0,
+  'Forge must NOT conjure raw iron when territory has 0 iron veins and 0 imported iron'
+);
+assert.equal(
+  getWarehouseInventorySummary(noIronState).craftedTools,
+  toolsBeforeEmpty,
+  'Forge must NOT craft tools out of thin air without local veins or imported iron'
+);
+
+// Now import 20 iron ingots into storage -> forge can smith tools & weapons by consuming imported iron + wood
+noIronState.resources.iron = 20;
+const woodBeforeImportedSmith = noIronState.resources.wood;
+for (let i = 0; i < 140; i++) {
+  stepGameSimulation(noIronState, 0.05); // +7.0s
+}
+assert.ok(
+  noIronState.resources.iron < 20,
+  'Imported iron ingots are consumed when smithing without local mines'
+);
+assert.ok(
+  getWarehouseInventorySummary(noIronState).craftedTools > toolsBeforeEmpty,
+  'Forge crafts tools from imported iron ingots + wood'
+);
+assert.ok(
+  noIronState.resources.wood <= woodBeforeImportedSmith + 50,
+  'Forge simulation remained consistent with imported smithing'
+);
+
+assert.equal(forgeWarehouse.storageBays.length, 5, 'Warehouse must expose all 5 physical storage bays');
+assert.equal(forgeWarehouse.detailedRoutes.length, 5, 'Warehouse must track all 5 logistics supply routes');
+const lv1StoneCap = forgeWarehouse.storageBays.find((b) => b.resourceKey === 'stone')!.capacity;
+const keep = forgeState.structures.find((s) => s.id === 'keep_main')!;
+keep.level = 2;
+const lv2Warehouse = getWarehouseInventorySummary(forgeState);
+const lv2StoneCap = lv2Warehouse.storageBays.find((b) => b.resourceKey === 'stone')!.capacity;
+assert.ok(lv2StoneCap > lv1StoneCap, 'Upgrading Keep must expand logical warehouse bay capacity');
 
 console.log('LOGISTICS_TEST_PASS', {
   deliveriesIn8s: state.logisticsDeliveriesCount,
@@ -129,4 +196,10 @@ console.log('LOGISTICS_TEST_PASS', {
   woodAfterDelivery: maxWoodSeen,
   blockedDuringSiege: blockedCount,
   ironAfterForgeDelivery: forgeState.resources.iron,
+  craftedTools: forgeWarehouse.craftedTools,
+  forgedWeapons: forgeWarehouse.forgedWeapons,
+  importedIronRemaining: noIronState.resources.iron,
+  importedToolsMade: getWarehouseInventorySummary(noIronState).craftedTools - toolsBeforeEmpty,
+  lv1StoneCap,
+  lv2StoneCap,
 });

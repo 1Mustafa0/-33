@@ -13,6 +13,7 @@ import {
   AlertTriangle,
   Crown,
   Swords,
+  Home,
 } from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
 import { AttackCampaignModal } from './components/AttackCampaignModal';
@@ -22,8 +23,13 @@ import { DiplomacyModal } from './components/DiplomacyModal';
 import { GameOverModal } from './components/GameOverModal';
 import { MilitaryPowerModal } from './components/MilitaryPowerModal';
 import { TitleScreen } from './components/TitleScreen';
-import { WorldMapCanvas } from './components/WorldMapCanvas';
+import {
+  WorldMapCanvas,
+  type WorldMapViewMode,
+} from './components/WorldMapCanvas';
+import { WorldWealthPanel } from './components/WorldWealthPanel';
 import { GAME_BALANCE } from './config/balance';
+import type { WorldResourceSpec } from './engine/worldGen';
 import { RESOURCE_LABELS, SOLDIER_SPECS } from './data/gameData';
 import {
   launchOffensiveCampaign,
@@ -32,7 +38,12 @@ import {
   setCampaignPriority,
 } from './engine/campaign';
 import {
+  buildResidentialHouse,
+  computeHousingSummary,
+} from './engine/demographics';
+import {
   computeDailyEconomyBreakdown,
+  getFacilitySourceStatus,
   getResourceAlerts,
   getResourceFlowDetails,
   setFacilityWorkers,
@@ -43,15 +54,21 @@ import { loadGameFromStorage, saveGameToStorage } from './engine/storage';
 import {
   addChronicle,
   canAfford,
+  cancelCivilianEvacuation,
   clamp,
   computeDefenseRating,
   computeRatesPerMin,
   computeSoldierCounts,
   computeWallIntegrityPct,
   createInitialGameState,
+  ensurePopulationState,
   extractFacilityStates,
+  getCivilianEvacuationSummary,
+  getRecruitmentSummary,
   getRepairCost,
   getStructureActionCost,
+  orderCivilianEvacuation,
+  recruitSoldier,
   spendResources,
   stanceFromRelation,
   stepGameSimulation,
@@ -64,8 +81,10 @@ import type {
   CampaignVictoryDecision,
   DifficultyLevel,
   GameState,
+  GateEmergencyMode,
   ResourceKey,
   SoldierType,
+  WorldResourceId,
 } from './types/game';
 
 export default function App() {
@@ -82,36 +101,66 @@ export default function App() {
   const [attackTargetKingdomId, setAttackTargetKingdomId] = useState<string | null>(null);
   const [dismissedDecisionId, setDismissedDecisionId] = useState<string | null>(null);
   const [hoveredResource, setHoveredResource] = useState<ResourceKey | null>(null);
+  const [simSpeed, setSimSpeed] = useState<1 | 2>(1);
+  const simSpeedRef = useRef<1 | 2>(1);
+  const [worldMapMode, setWorldMapMode] = useState<WorldMapViewMode>('world');
+  const [resourceFilter, setResourceFilter] = useState<WorldResourceId | null>(null);
+  const [hoveredTileInfo, setHoveredTileInfo] = useState<{
+    col: number;
+    row: number;
+    biomeName: string;
+    resSpec?: WorldResourceSpec;
+  } | null>(null);
+  const [wealthPanelOpen, setWealthPanelOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
 
   const forceSyncUI = useCallback(() => {
     setTickVersion((v) => (v + 1) % 1000000);
   }, []);
 
-  // Main 60fps simulation loop (HUD React sync throttled to ~6Hz so canvas stays silky)
+  const uiAccumRef = useRef<number>(0);
+  const pauseUiRef = useRef<boolean>(false);
+  pauseUiRef.current = Boolean(diplomacyKingdomId || militaryModalOpen);
+
+  const stepFrame = useCallback(
+    (rawDt: number): number => {
+      const s = stateRef.current;
+      if (s.phase === 'PLAYING' && !pauseUiRef.current) {
+        const clampedDt = Math.min(0.05, Math.max(0, rawDt));
+        const speed = simSpeedRef.current;
+        stepGameSimulation(s, clampedDt * speed);
+        uiAccumRef.current += clampedDt;
+        if (uiAccumRef.current >= 0.16) {
+          uiAccumRef.current = 0;
+          forceSyncUI();
+        }
+        return speed;
+      }
+      return 0;
+    },
+    [forceSyncUI]
+  );
+
+  // World Map view background simulation loop (Castle view steps synchronously inside CastleCanvas RAF)
   useEffect(() => {
     let rafId = 0;
     let lastTime = performance.now();
-    let uiAccum = 0;
 
     const loop = (now: number) => {
       const rawDt = (now - lastTime) / 1000;
       lastTime = now;
 
       const s = stateRef.current;
-      if (s.phase === 'PLAYING' && !diplomacyKingdomId && !militaryModalOpen) {
-        stepGameSimulation(s, rawDt);
-        uiAccum += rawDt;
-        if (uiAccum >= 0.16) {
-          uiAccum = 0;
-          forceSyncUI();
-        }
+      if (s.phase !== 'PLAYING' || s.activeView !== 'CASTLE') {
+        stepFrame(rawDt);
       }
       rafId = requestAnimationFrame(loop);
     };
 
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
-  }, [diplomacyKingdomId, militaryModalOpen, forceSyncUI]);
+  }, [stepFrame]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -167,33 +216,51 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [diplomacyKingdomId, forceSyncUI]);
 
-  const handleStart = (difficulty: DifficultyLevel) => {
-    const fresh = createInitialGameState(difficulty);
+  const handleStart = (difficulty: DifficultyLevel, customSeed?: number) => {
+    const seed =
+      customSeed && customSeed > 0
+        ? customSeed
+        : ((Math.random() * 1e9) | 0) + 1;
+    const fresh = createInitialGameState(difficulty, seed);
     fresh.phase = 'PLAYING';
     stateRef.current = fresh;
+    setResourceFilter(null);
     soundEngine.playFanfare();
     forceSyncUI();
   };
 
-  const handleRestart = () => {
-    const fresh = createInitialGameState(stateRef.current.difficulty);
+  const handleRestart = (customSeed?: number, keepWorldView = false) => {
+    const prevView = stateRef.current.activeView;
+    const seed =
+      customSeed && customSeed > 0
+        ? customSeed
+        : ((Math.random() * 1e9) | 0) + 1;
+    const fresh = createInitialGameState(stateRef.current.difficulty, seed);
     fresh.phase = 'PLAYING';
+    if (keepWorldView) {
+      fresh.activeView = prevView;
+    }
     stateRef.current = fresh;
     setDiplomacyKingdomId(null);
+    setResourceFilter(null);
+    setHoveredTileInfo(null);
     soundEngine.playFanfare();
     forceSyncUI();
   };
 
-  const handleSelectStructure = (structureId: string | null) => {
-    stateRef.current.selectedStructureId = structureId;
-    if (structureId) {
-      setDrawerTab('structure');
-      if (typeof window === 'undefined' || window.innerWidth >= 768) {
-        setDrawerCollapsed(false);
+  const handleSelectStructure = useCallback(
+    (structureId: string | null) => {
+      stateRef.current.selectedStructureId = structureId;
+      if (structureId) {
+        setDrawerTab('structure');
+        if (typeof window === 'undefined' || window.innerWidth >= 768) {
+          setDrawerCollapsed(false);
+        }
       }
-    }
-    forceSyncUI();
-  };
+      forceSyncUI();
+    },
+    [forceSyncUI]
+  );
 
   const handleBuildOrUpgrade = (structureId: string) => {
     const s = stateRef.current;
@@ -220,6 +287,31 @@ export default function App() {
       addChronicle(s, 'economy', `تمت ترقية ${target.name} إلى المستوى ${target.level}.`);
     }
     s.score += 30;
+    ensurePopulationState(s);
+    soundEngine.playBuild();
+    forceSyncUI();
+  };
+
+  const handleBuildHouse = () => {
+    const s = stateRef.current;
+    const res = buildResidentialHouse(s);
+    if (!res.ok) {
+      if (res.reason) {
+        addChronicle(s, 'economy', res.reason);
+      }
+      forceSyncUI();
+      return;
+    }
+    s.selectedStructureId = `house_${res.builtHouses}`;
+    setDrawerTab('structure');
+    if (typeof window === 'undefined' || window.innerWidth >= 768) {
+      setDrawerCollapsed(false);
+    }
+    addChronicle(
+      s,
+      'economy',
+      `شُيِّد بيت الرعية #${res.builtHouses} داخل الساحة الموسعة (+${GAME_BALANCE.demographics.membersPerHouse} سعة سكنية).`
+    );
     soundEngine.playBuild();
     forceSyncUI();
   };
@@ -241,12 +333,28 @@ export default function App() {
     const s = stateRef.current;
     const target = s.structures.find((item) => item.id === structureId);
     if (!target) return;
+    if (
+      delta > 0 &&
+      (target.type === 'farm' || target.type === 'lumber' || target.type === 'quarry')
+    ) {
+      const srcStatus = getFacilitySourceStatus(target.type, s.worldSummary, s.resources);
+      if (!srcStatus.canExtractRaw) {
+        addChronicle(
+          s,
+          'economy',
+          srcStatus.warningAr ?? 'لا يتوفر مصدر طبيعي لهذا المورد بأرض قلعتك.'
+        );
+        forceSyncUI();
+        return;
+      }
+    }
+    ensurePopulationState(s);
     const facilities = extractFacilityStates(s.structures);
     const updated = setFacilityWorkers(
       facilities,
       structureId,
       target.workersAssigned + delta,
-      GAME_BALANCE.totalWorkers,
+      s.civilianPopulation ?? GAME_BALANCE.startingPopulation,
       true
     );
     if (updated) {
@@ -285,15 +393,14 @@ export default function App() {
 
   const handleTrainSoldier = (type: SoldierType) => {
     const s = stateRef.current;
-    const spec = SOLDIER_SPECS[type];
-    if (!canAfford(s.resources, spec.cost)) return;
-    s.resources = spendResources(s.resources, spec.cost);
-    s.trainingQueue.push({
-      id: uid('train'),
-      soldierType: type,
-      remainingSec: spec.trainTimeSec,
-      totalSec: spec.trainTimeSec,
-    });
+    const res = recruitSoldier(s, type);
+    if (!res.ok) {
+      if (res.reason) {
+        addChronicle(s, 'combat', `تعذر تجنيد ${SOLDIER_SPECS[type].name}: ${res.reason}.`);
+      }
+      forceSyncUI();
+      return;
+    }
     soundEngine.playBuild();
     forceSyncUI();
   };
@@ -301,6 +408,33 @@ export default function App() {
   const handleToggleSally = () => {
     stateRef.current.sallyActive = !stateRef.current.sallyActive;
     soundEngine.playSwordClink();
+    forceSyncUI();
+  };
+
+  const handleOrderEvacuation = () => {
+    const s = stateRef.current;
+    const hasEnemies = s.units.some((u) => u.faction === 'enemy' && u.hp > 0);
+    if (s.evacuationOrdered && !hasEnemies) {
+      cancelCivilianEvacuation(s);
+    } else {
+      orderCivilianEvacuation(s);
+    }
+    forceSyncUI();
+  };
+
+  const handleSetGateMode = (mode: GateEmergencyMode) => {
+    const s = stateRef.current;
+    if (s.gateEmergencyMode === mode) return;
+    s.gateEmergencyMode = mode;
+    if (mode === 'sealed') {
+      soundEngine.playSwordClink();
+      addChronicle(s, 'combat', 'أُغلقت البوابة الجنوبية بإحكام لصد الاقتحام.');
+    } else if (mode === 'open_for_evac') {
+      soundEngine.playBuild();
+      addChronicle(s, 'combat', 'فُتحت البوابة الجنوبية لإدخال بقية السكان الفارّين.');
+    } else {
+      addChronicle(s, 'combat', 'تم ضبط البوابة الجنوبية على الوضع التلقائي الذكي.');
+    }
     forceSyncUI();
   };
 
@@ -600,19 +734,28 @@ export default function App() {
   const totalSoldiers =
     soldiers.spearman + soldiers.archer + soldiers.cavalry + soldiers.engineer;
   const militaryReport = computeMilitaryPowerReport(state);
+  const popSummary = getRecruitmentSummary(state);
+  const housingSummary = computeHousingSummary(state);
   const facilities = extractFacilityStates(state.structures);
   const economyBreakdown = computeDailyEconomyBreakdown(
     facilities,
     soldiers,
     state.resources.wood,
-    GAME_BALANCE.totalWorkers,
-    state.kingdoms
+    popSummary.totalCitizens,
+    state.kingdoms,
+    state.worldSummary?.modifiers
   );
   const resourceAlerts = getResourceAlerts(state.resources, economyBreakdown);
   const activeDiplomacyKingdom = diplomacyKingdomId
     ? state.kingdoms.find((k) => k.id === diplomacyKingdomId) ?? null
     : null;
   const incomingRaids = state.expeditions.filter((e) => e.kind === 'enemy_raid');
+  const evacSummary = getCivilianEvacuationSummary(state);
+  const showSiegeAlertPanel =
+    incomingRaids.length > 0 ||
+    evacSummary.evacuationActive ||
+    evacSummary.casualtiesCount > 0 ||
+    state.gateEmergencyMode !== 'auto';
   const selectedKingdomObj =
     state.kingdoms.find((k) => k.id === state.selectedKingdomId) ?? state.kingdoms[0];
 
@@ -625,30 +768,15 @@ export default function App() {
   };
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#12100E] select-none">
+    <div className="w-screen h-screen overflow-hidden bg-[#12100E] flex flex-col select-none">
       {state.phase === 'TITLE' ? (
         <TitleScreen onStart={handleStart} />
       ) : (
         <>
-          {/* Full-Viewport Game Playfield (>= 85% unobstructed) */}
-          <main className="w-full h-full">
-            {state.activeView === 'CASTLE' ? (
-              <CastleCanvas
-                stateRef={stateRef}
-                onSelectStructure={handleSelectStructure}
-              />
-            ) : (
-              <WorldMapCanvas
-                stateRef={stateRef}
-                onSelectKingdom={handleSelectKingdom}
-              />
-            )}
-          </main>
-
-          {/* Compact Perimeter Top HUD (wraps cleanly inside 390/660/1280px viewports) */}
-          <div className="pointer-events-none fixed top-0 inset-x-0 z-20 p-2 sm:p-3 flex flex-wrap items-center justify-between gap-2">
+          {/* Refined Royal Top Command Bar */}
+          <header className="command-header-surface shrink-0 z-30 border-b border-[#D4A359]/24 px-2.5 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
             {/* Right Cluster: Resources & Military Index Readout */}
-            <div className="pointer-events-auto flex flex-wrap items-center gap-x-2.5 gap-y-1 sm:gap-3 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#181411]/92 border border-[#D4A359]/25 shadow-lg text-[11px] sm:text-xs max-w-full">
+            <div className="command-card-surface flex flex-wrap items-center gap-x-2.5 gap-y-1 sm:gap-3 px-3 py-1.5 rounded-xl border border-[#D4A359]/22 text-[11px] sm:text-xs max-w-full">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:gap-2.5">
                 {(
                   [
@@ -723,11 +851,13 @@ export default function App() {
                   facilities,
                   soldiers,
                   economyBreakdown,
-                  state.kingdoms
+                  state.kingdoms,
+                  popSummary.totalCitizens,
+                  state.worldSummary?.modifiers
                 );
                 const alert = resourceAlerts[hoveredResource];
                 return (
-                  <div className="pointer-events-none fixed top-[102px] sm:top-[66px] right-3 z-50 w-[min(310px,calc(100vw-24px))] p-3 rounded-xl bg-[#14110E]/98 border border-[#D4A359]/45 shadow-2xl text-right">
+                  <div className="command-panel-surface pointer-events-none fixed top-[102px] sm:top-[66px] right-3 z-50 w-[min(310px,calc(100vw-24px))] p-3 rounded-xl border border-[#D4A359]/45 text-right">
                     <div className="flex items-center justify-between border-b border-[#D4A359]/20 pb-1.5 mb-2">
                       <span className="font-bold text-xs text-[#FFF8EB]">
                         تفصيل {RESOURCE_LABELS[hoveredResource]} اليومي
@@ -820,23 +950,55 @@ export default function App() {
                 );
               })()}
 
-              <span className="text-[#D4A359]/30 hidden xl:inline">|</span>
+              <span className="w-px h-4 bg-[#D4A359]/25 hidden xl:inline-block" aria-hidden="true" />
 
               <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 whitespace-nowrap">
                 <button
                   type="button"
                   onClick={() => setMilitaryModalOpen(true)}
                   title="اضغط لعرض صفحة القوة العسكرية وتفصيل مؤشر الجيش والتحصينات"
-                  className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#27221D] hover:bg-[#352E27] border border-[#D4A359]/35 text-[#FFF8EB] cursor-pointer"
+                  className="command-btn-dark flex items-center gap-1.5 px-2.5 py-1 rounded-lg cursor-pointer"
                 >
-                  <Swords className="w-3 h-3 text-[#D4A359]" />
+                  <Swords className="w-3 h-3 text-[#E2B46C]" />
                   <span className="text-[#D8CEBE]">مؤشر الجيش</span>
                   <strong className="font-num text-[#F3D28C]">{militaryReport.armyIndex}</strong>
                 </button>
 
-                <span className="text-[#A89B86] hidden lg:inline">
-                  الرعية <strong className="font-num text-[#FFF8EB]">{GAME_BALANCE.totalWorkers}</strong>
-                </span>
+                <button
+                  type="button"
+                  onClick={() => handleSelectStructure('keep_main')}
+                  title={`العائلة الحاكمة (${housingSummary.royalFamilyCount}) + الرعية (${housingSummary.commonerPopulation}) · متاح للتجنيد ${popSummary.availableRecruits}`}
+                  className="hidden lg:inline-flex items-center gap-1 text-[#A89B86] hover:text-[#FFF8EB] cursor-pointer"
+                >
+                  <span>الرعية</span>
+                  <strong className="font-num text-[#FFF8EB]">
+                    {popSummary.totalCitizens}/{popSummary.maxPopulation}
+                  </strong>
+                  <span className="text-[10px] text-[#6EE7B7]">
+                    (+{housingSummary.royalFamilyCount} حاكمة)
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSelectStructure(housingSummary.builtHouses > 0 ? 'house_1' : 'keep_main')}
+                  title={`معادلة البيوت: كل ${housingSummary.membersPerHouse} أفراد = بيت (سعة ${housingSummary.housingCapacity})`}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border cursor-pointer transition-colors ${
+                    housingSummary.needsNewHouse
+                      ? 'bg-[#78350F]/65 border-[#F59E0B]/70 text-[#FDE68A] motion-safe:animate-pulse'
+                      : 'bg-[#171310] border-[#D4A359]/20 text-[#C8BCA8] hover:text-[#FFF8EB] hover:border-[#D4A359]/40'
+                  }`}
+                >
+                  <Home className="w-3 h-3 text-[#E2B46C]" />
+                  <span>بيوت</span>
+                  <strong className="font-num text-[#FFF8EB]">
+                    {housingSummary.builtHouses}/{housingSummary.housesRequired}
+                  </strong>
+                  {housingSummary.needsNewHouse && (
+                    <span className="font-num text-[10px] text-[#FCD34D]">
+                      (عجز {housingSummary.housingDeficit})
+                    </span>
+                  )}
+                </button>
                 <span className="text-[#A89B86] hidden md:inline">
                   الجند <strong className="font-num text-[#FFF8EB]">{totalSoldiers}</strong>
                 </span>
@@ -875,14 +1037,14 @@ export default function App() {
 
             {/* Left Cluster: View Switcher, Diplomacy Quick Open & Game Controls */}
             <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2 max-w-full">
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#181411]/92 border border-[#D4A359]/25 shadow-lg">
+              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0E0B09] border border-[#D4A359]/22">
                 <button
                   type="button"
                   onClick={() => switchView('CASTLE')}
-                  className={`flex items-center gap-1 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                  className={`flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold cursor-pointer whitespace-nowrap transition-all ${
                     state.activeView === 'CASTLE'
-                      ? 'bg-[#D4A359] text-[#12100E]'
-                      : 'text-[#C8BCA8] hover:text-[#FFF8EB]'
+                      ? 'command-btn-gold font-bold'
+                      : 'text-[#B6A993] hover:text-[#FFF8EB]'
                   }`}
                 >
                   <Castle className="w-3.5 h-3.5" />
@@ -891,10 +1053,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => switchView('WORLD_MAP')}
-                  className={`flex items-center gap-1 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                  className={`flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold cursor-pointer whitespace-nowrap transition-all ${
                     state.activeView === 'WORLD_MAP'
-                      ? 'bg-[#D4A359] text-[#12100E]'
-                      : 'text-[#C8BCA8] hover:text-[#FFF8EB]'
+                      ? 'command-btn-gold font-bold'
+                      : 'text-[#B6A993] hover:text-[#FFF8EB]'
                   }`}
                 >
                   <MapIcon className="w-3.5 h-3.5" />
@@ -905,15 +1067,15 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleOpenAttackCampaign()}
-                className={`flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl border text-[11px] sm:text-xs font-semibold shadow-lg cursor-pointer whitespace-nowrap ${
+                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-semibold cursor-pointer whitespace-nowrap ${
                   state.activeCampaign?.phase === 'awaiting_decision'
                     ? 'bg-[#1F5AA6] hover:bg-[#2563EB] border-[#FBBF24] text-[#FFF8EB] motion-safe:animate-pulse'
                     : state.activeCampaign
-                    ? 'bg-[#9E2A2B] hover:bg-[#B83234] border-[#F97316] text-[#FFF8EB] motion-safe:animate-pulse'
-                    : 'bg-[#2A1917]/95 hover:bg-[#3B211E] border-[#EF4444]/40 text-[#FEE2E2]'
+                    ? 'command-btn-crimson motion-safe:animate-pulse'
+                    : 'command-btn-crimson'
                 }`}
               >
-                <Swords className="w-3.5 h-3.5 text-[#FCA5A5]" />
+                <Swords className="w-3.5 h-3.5 text-[#FECACA]" />
                 <span>
                   {state.activeCampaign
                     ? state.activeCampaign.phase === 'awaiting_decision'
@@ -930,151 +1092,327 @@ export default function App() {
                 onClick={() =>
                   setDiplomacyKingdomId(state.selectedKingdomId ?? state.kingdoms[0].id)
                 }
-                className="flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#27221D]/95 hover:bg-[#332B24] border border-[#D4A359]/35 text-[11px] sm:text-xs font-semibold text-[#FFF8EB] shadow-lg cursor-pointer whitespace-nowrap"
+                className="command-btn-dark flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold cursor-pointer whitespace-nowrap"
               >
-                <MessageSquare className="w-3.5 h-3.5 text-[#D4A359]" />
+                <MessageSquare className="w-3.5 h-3.5 text-[#E2B46C]" />
                 <span>الدبلوماسية</span>
               </button>
 
-              <button
-                type="button"
-                onClick={handleSaveGame}
-                aria-label="حفظ اللعبة"
-                title="حفظ التقدم"
-                className="p-1.5 sm:p-2 rounded-xl bg-[#181411]/92 border border-[#D4A359]/25 text-[#D8CEBE] hover:text-[#FFF8EB] cursor-pointer"
-              >
-                <Save className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-              </button>
+              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0E0B09] border border-[#D4A359]/20">
+                <button
+                  type="button"
+                  onClick={handleSaveGame}
+                  aria-label="حفظ اللعبة"
+                  title="حفظ التقدم"
+                  className="p-1.5 rounded-lg text-[#C8BCA8] hover:text-[#FFF8EB] hover:bg-[#241D17] cursor-pointer transition-colors"
+                >
+                  <Save className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                </button>
 
-              <button
-                type="button"
-                onClick={handleLoadGame}
-                aria-label="استرجاع الحفظ"
-                title="استرجاع آخر حفظ"
-                className="p-1.5 sm:p-2 rounded-xl bg-[#181411]/92 border border-[#D4A359]/25 text-[#D8CEBE] hover:text-[#FFF8EB] cursor-pointer hidden sm:inline-flex"
-              >
-                <RotateCcw className="w-4 h-4" />
-              </button>
+                <button
+                  type="button"
+                  onClick={handleLoadGame}
+                  aria-label="استرجاع الحفظ"
+                  title="استرجاع آخر حفظ"
+                  className="p-1.5 rounded-lg text-[#C8BCA8] hover:text-[#FFF8EB] hover:bg-[#241D17] cursor-pointer hidden sm:inline-flex transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.muted = !muted;
-                  setMuted(!muted);
-                }}
-                aria-label={muted ? 'تشغيل الصوت' : 'كتم الصوت'}
-                className="p-1.5 sm:p-2 rounded-xl bg-[#181411]/92 border border-[#D4A359]/25 text-[#D8CEBE] hover:text-[#FFF8EB] cursor-pointer"
-              >
-                {muted ? <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.muted = !muted;
+                    setMuted(!muted);
+                  }}
+                  aria-label={muted ? 'تشغيل الصوت' : 'كتم الصوت'}
+                  className="p-1.5 rounded-lg text-[#C8BCA8] hover:text-[#FFF8EB] hover:bg-[#241D17] cursor-pointer transition-colors"
+                >
+                  {muted ? (
+                    <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  )}
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  state.phase = state.phase === 'PLAYING' ? 'PAUSED' : 'PLAYING';
-                  forceSyncUI();
-                }}
-                aria-label={state.phase === 'PLAYING' ? 'إيقاف مؤقت' : 'استئناف'}
-                className="p-1.5 sm:p-2 rounded-xl bg-[#181411]/92 border border-[#D4A359]/25 text-[#D8CEBE] hover:text-[#FFF8EB] cursor-pointer"
-              >
-                {state.phase === 'PLAYING' ? (
-                  <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                ) : (
-                  <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                )}
-              </button>
-            </div>
-          </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next: 1 | 2 = simSpeed === 1 ? 2 : 1;
+                    simSpeedRef.current = next;
+                    setSimSpeed(next);
+                  }}
+                  aria-label={simSpeed === 1 ? 'تسريع الزمن 2x' : 'إرجاع الزمن 1x'}
+                  title="تبديل سرعة المحاكاة (1× / 2×)"
+                  className={`px-2 py-1 rounded-lg text-[11px] sm:text-xs font-num font-bold cursor-pointer whitespace-nowrap transition-all ${
+                    simSpeed === 2
+                      ? 'command-btn-gold'
+                      : 'text-[#D8CEBE] hover:text-[#FFF8EB] hover:bg-[#241D17]'
+                  }`}
+                >
+                  <span dir="ltr">{simSpeed}×</span>
+                </button>
 
-          {/* Incoming Raid Alert Bar (only shown when an enemy column is actually marching) */}
-          {incomingRaids.length > 0 && (
-            <div className="pointer-events-none fixed top-[68px] right-4 z-20 flex flex-col gap-1.5">
-              {incomingRaids.map((raid) => {
-                const secs = Math.max(0, Math.ceil((1 - raid.progress) * raid.durationSec));
-                return (
-                  <div
-                    key={raid.id}
-                    className="pointer-events-auto flex items-center gap-2.5 px-3.5 py-2 rounded-lg bg-[#7F1D1D]/95 border border-[#EF4444]/50 text-xs text-[#FEF2F2] shadow-lg"
-                  >
-                    <Shield className="w-4 h-4 text-[#FCA5A5] shrink-0" />
-                    <span>{raid.label}</span>
-                    <span className="font-num font-bold">{secs}ث</span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Compact Bottom-Right Chronicle Log (max 2 recent strategic lines) */}
-          <div className="pointer-events-none fixed bottom-14 right-3 z-10 max-w-md hidden md:flex flex-col gap-1">
-            {state.chronicle.slice(0, 2).map((entry) => (
-              <div
-                key={entry.id}
-                className="px-3 py-1.5 rounded-lg bg-[#14110E]/82 border border-[#D4A359]/15 text-[11px] text-[#D8CEBE] truncate"
-              >
-                <span className="font-num text-[#D4A359] ml-1.5">اليوم {entry.day}</span>
-                <span>· {entry.text}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    state.phase = state.phase === 'PLAYING' ? 'PAUSED' : 'PLAYING';
+                    forceSyncUI();
+                  }}
+                  aria-label={state.phase === 'PLAYING' ? 'إيقاف مؤقت' : 'استئناف'}
+                  className="p-1.5 rounded-lg text-[#C8BCA8] hover:text-[#FFF8EB] hover:bg-[#241D17] cursor-pointer transition-colors"
+                >
+                  {state.phase === 'PLAYING' ? (
+                    <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  ) : (
+                    <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  )}
+                </button>
               </div>
-            ))}
-          </div>
+            </div>
+          </header>
 
-          {/* World Map Quick Kingdom Action Bar */}
-          {state.activeView === 'WORLD_MAP' && (
-            <div className="pointer-events-auto fixed bottom-3 right-3 z-20 flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-[#181411]/95 border border-[#D4A359]/35 shadow-2xl max-w-[calc(100vw-24px)]">
-              <div className="text-xs px-1">
-                <span className="text-[#A89B86]">الوجهة: </span>
-                <strong className="text-[#FFF8EB] font-display">{selectedKingdomObj.name}</strong>
-              </div>
-              {selectedKingdomObj.occupied ? (
-                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#102542] border border-[#3B82F6]/45 text-xs font-bold text-[#93C5FD] whitespace-nowrap">
-                  <Crown className="w-3.5 h-3.5 text-[#60A5FA]" />
-                  <span>
-                    قلعة محتلة تابعة لرايتك (حامية {selectedKingdomObj.garrisonAssigned ?? 0})
-                  </span>
-                </div>
+          {/* Main Workspace Row: Right Panel (World Wealth) + Center Playfield + Left Drawer (Command) */}
+          <div className="flex-1 min-h-0 flex relative overflow-hidden">
+            {/* World Wealth, Luck Evaluation & Interactive 9-Resource Legend (Right Sidebar in RTL) */}
+            {state.activeView === 'WORLD_MAP' && (
+              <WorldWealthPanel
+                state={state}
+                mapViewMode={worldMapMode}
+                onChangeMapViewMode={setWorldMapMode}
+                selectedResourceFilter={resourceFilter}
+                onSelectResourceFilter={setResourceFilter}
+                hoveredTileInfo={hoveredTileInfo}
+                open={wealthPanelOpen}
+                onToggleOpen={() => setWealthPanelOpen((o) => !o)}
+              />
+            )}
+
+            {/* Center Unobstructed Playfield */}
+            <main className="flex-1 min-w-0 relative h-full overflow-hidden">
+              {state.activeView === 'CASTLE' ? (
+                <CastleCanvas
+                  stateRef={stateRef}
+                  onSelectStructure={handleSelectStructure}
+                  onStepFrame={stepFrame}
+                />
               ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenAttackCampaign(selectedKingdomObj.id)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#9E2A2B] hover:bg-[#B83234] text-xs font-bold text-[#FFF8EB] cursor-pointer whitespace-nowrap"
-                  >
-                    <Swords className="w-3.5 h-3.5" />
-                    <span>مهاجمة القلعة بالجيش</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDiplomacyKingdomId(selectedKingdomObj.id)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#D4A359] hover:bg-[#E2B46C] text-xs font-bold text-[#12100E] cursor-pointer whitespace-nowrap"
-                  >
-                    <MessageSquare className="w-3.5 h-3.5" />
-                    <span>مفاوضة الملك</span>
-                  </button>
-                </>
+                <WorldMapCanvas
+                  stateRef={stateRef}
+                  mapViewMode={worldMapMode}
+                  selectedResourceFilter={resourceFilter}
+                  onSelectKingdom={handleSelectKingdom}
+                  onSelectResourceFilter={setResourceFilter}
+                  onHoverTileInfo={setHoveredTileInfo}
+                />
               )}
-            </div>
-          )}
 
-          {/* Tactical Side Command Drawer */}
-          <CommandDrawer
-            state={state}
-            activeTab={drawerTab}
-            onChangeTab={setDrawerTab}
-            collapsed={drawerCollapsed}
-            onToggleCollapsed={() => setDrawerCollapsed((c) => !c)}
-            onSelectStructure={handleSelectStructure}
-            onBuildOrUpgrade={handleBuildOrUpgrade}
-            onRepairStructure={handleRepairStructure}
-            onAdjustWorkers={handleAdjustWorkers}
-            onTrainSoldier={handleTrainSoldier}
-            onToggleSally={handleToggleSally}
-            onSetDoctrine={handleSetDoctrine}
-            onExecuteStewardAction={handleExecuteStewardAction}
-            onSelectKingdom={handleSelectKingdom}
-            onOpenDiplomacy={(kid) => setDiplomacyKingdomId(kid)}
-            onOpenAttackCampaign={handleOpenAttackCampaign}
-            onLaunchCaravan={handleLaunchCaravan}
-          />
+              {/* Incoming Raid & Civilian Evacuation Alert Bar (contained inside <main>) */}
+              {showSiegeAlertPanel && (
+                <div
+                  className={`pointer-events-none absolute right-3 z-20 flex flex-col gap-1.5 max-w-[min(390px,calc(100%-24px))] ${
+                    state.activeView === 'WORLD_MAP' && !wealthPanelOpen ? 'top-14' : 'top-3'
+                  }`}
+                >
+                  {incomingRaids.map((raid) => {
+                    const secs = Math.max(0, Math.ceil((1 - raid.progress) * raid.durationSec));
+                    return (
+                      <div
+                        key={raid.id}
+                        className="pointer-events-auto flex items-center justify-between gap-2.5 px-3.5 py-2 rounded-lg bg-[#7F1D1D]/95 border border-[#EF4444]/55 text-xs text-[#FEF2F2] shadow-lg"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Shield className="w-4 h-4 text-[#FCA5A5] shrink-0" />
+                          <span className="truncate">{raid.label}</span>
+                        </div>
+                        <span className="font-num font-bold shrink-0">{secs}ث</span>
+                      </div>
+                    );
+                  })}
+
+                  {(evacSummary.evacuationActive ||
+                    evacSummary.casualtiesCount > 0 ||
+                    state.gateEmergencyMode !== 'auto') && (
+                    <div className="pointer-events-auto flex flex-col gap-2 px-3.5 py-2.5 rounded-lg bg-[#1A1411]/95 border border-[#D4A359]/40 text-xs text-[#EDE6D8] shadow-xl">
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                        <span className="font-bold text-[#FCD34D]">
+                          {evacSummary.outsideAtRiskCount > 0
+                            ? 'إخلاء الرعية للقصبة جارٍ'
+                            : evacSummary.evacuationActive
+                            ? 'الرعية محتمون داخل القصبة'
+                            : 'حالة البوابة والضحايا'}
+                        </span>
+                        <span className="text-[11px] font-num text-[#C8BCA8]">
+                          بالداخل <strong className="text-[#6EE7B7]">{evacSummary.shelteredCount}</strong>
+                          {' · '}بالخارج{' '}
+                          <strong
+                            className={
+                              evacSummary.outsideAtRiskCount > 0 ? 'text-[#FCD34D]' : 'text-[#EDE6D8]'
+                            }
+                          >
+                            {evacSummary.outsideAtRiskCount}
+                          </strong>
+                          {evacSummary.casualtiesCount > 0 && (
+                            <>
+                              {' · '}ضحايا{' '}
+                              <strong className="text-[#FCA5A5]">{evacSummary.casualtiesCount}</strong>
+                            </>
+                          )}
+                          {' · '}البوابة{' '}
+                          <strong className={evacSummary.gateOpen ? 'text-[#6EE7B7]' : 'text-[#FCA5A5]'}>
+                            {evacSummary.gateOpen ? 'مفتوحة' : 'مغلقة'}
+                          </strong>
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(!state.evacuationOrdered ||
+                          !state.units.some((u) => u.faction === 'enemy' && u.hp > 0)) && (
+                          <button
+                            type="button"
+                            onClick={handleOrderEvacuation}
+                            className="px-2.5 py-1.5 rounded bg-[#B45309] hover:bg-[#D97706] text-[#FFF8EB] text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                          >
+                            {state.evacuationOrdered
+                              ? 'إلغاء النفير وعودة السكان'
+                              : 'نفير الإخلاء للقصبة'}
+                          </button>
+                        )}
+
+                        <div className="flex items-center gap-1 bg-[#120F0C] p-0.5 rounded border border-[#D4A359]/20">
+                          {(
+                            [
+                              ['auto', 'تلقائي'],
+                              ['open_for_evac', 'فتح للفارين'],
+                              ['sealed', 'إغلاق فوري'],
+                            ] as Array<[GateEmergencyMode, string]>
+                          ).map(([mode, label]) => (
+                            <button
+                              key={mode}
+                              type="button"
+                              onClick={() => handleSetGateMode(mode)}
+                              className={`px-2 py-1 rounded text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
+                                state.gateEmergencyMode === mode
+                                  ? mode === 'sealed'
+                                    ? 'bg-[#9E2A2B] text-[#FFF8EB]'
+                                    : 'bg-[#D4A359] text-[#12100E]'
+                                  : 'text-[#B6A993] hover:text-[#FFF8EB]'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Housing Shortage Need Notification Banner (Castle View, non-blocking) */}
+              {state.activeView === 'CASTLE' &&
+                !showSiegeAlertPanel &&
+                housingSummary.needsNewHouse &&
+                housingSummary.builtHouses < housingSummary.maxHouses && (
+                  <div className="pointer-events-auto absolute top-3 right-3 z-20 flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#2B180B]/95 border border-[#F59E0B]/55 text-xs text-[#FDE68A] shadow-xl max-w-[min(390px,calc(100%-24px))]">
+                    <Home className="w-4 h-4 text-[#F59E0B] shrink-0" />
+                    <div className="min-w-0">
+                      <div className="font-bold text-[#FFF8EB]">
+                        احتياج سكني: {housingSummary.unhousedCitizens} من الرعية بلا مأوى
+                      </div>
+                      <div className="text-[11px] font-num text-[#FCD34D]">
+                        المطلوب {housingSummary.housesRequired} بيتاً · المبني {housingSummary.builtHouses} (كل{' '}
+                        {housingSummary.membersPerHouse} = بيت)
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleBuildHouse}
+                      disabled={!canAfford(state.resources, GAME_BALANCE.demographics.houseBuildCost)}
+                      className="px-2.5 py-1.5 rounded-lg bg-[#D97706] hover:bg-[#F59E0B] disabled:opacity-45 text-[#12100E] font-bold text-[11px] cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      بناء بيت #{housingSummary.builtHouses + 1}
+                    </button>
+                  </div>
+                )}
+
+              {/* Compact Bottom-Right Chronicle Log (strictly above zoom controls inside Castle playfield) */}
+              {state.activeView === 'CASTLE' && (
+                <div className="pointer-events-none absolute bottom-16 right-3 z-10 max-w-md hidden md:flex flex-col gap-1">
+                  {state.chronicle.slice(0, 2).map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="px-3 py-1.5 rounded-lg bg-[#14110E]/82 border border-[#D4A359]/15 text-[11px] text-[#D8CEBE] truncate"
+                    >
+                      <span className="font-num text-[#D4A359] ml-1.5">اليوم {entry.day}</span>
+                      <span>· {entry.text}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* World Map Quick Kingdom Action Bar (contained strictly inside <main>, clear of sidebars & zoom bar) */}
+              {state.activeView === 'WORLD_MAP' && (
+                <div className="pointer-events-auto absolute bottom-3 right-3 z-20 flex flex-wrap items-center gap-2 p-2 rounded-xl bg-[#181411]/95 border border-[#D4A359]/35 shadow-2xl max-w-[calc(100%-175px)]">
+                  <div className="text-xs px-1">
+                    <span className="text-[#A89B86]">الوجهة: </span>
+                    <strong className="text-[#FFF8EB] font-display">{selectedKingdomObj.name}</strong>
+                  </div>
+                  {selectedKingdomObj.occupied ? (
+                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#102542] border border-[#3B82F6]/45 text-xs font-bold text-[#93C5FD] whitespace-nowrap">
+                      <Crown className="w-3.5 h-3.5 text-[#60A5FA]" />
+                      <span>
+                        قلعة محتلة تابعة لرايتك (حامية {selectedKingdomObj.garrisonAssigned ?? 0})
+                      </span>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenAttackCampaign(selectedKingdomObj.id)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#9E2A2B] hover:bg-[#B83234] text-xs font-bold text-[#FFF8EB] cursor-pointer whitespace-nowrap"
+                      >
+                        <Swords className="w-3.5 h-3.5" />
+                        <span>مهاجمة القلعة بالجيش</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDiplomacyKingdomId(selectedKingdomObj.id)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#D4A359] hover:bg-[#E2B46C] text-xs font-bold text-[#12100E] cursor-pointer whitespace-nowrap"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>مفاوضة الملك</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </main>
+
+            {/* Tactical Side Command Drawer (Left Sidebar in RTL) */}
+            <CommandDrawer
+              state={state}
+              activeTab={drawerTab}
+              onChangeTab={setDrawerTab}
+              collapsed={drawerCollapsed}
+              onToggleCollapsed={() => setDrawerCollapsed((c) => !c)}
+              onSelectStructure={handleSelectStructure}
+              onBuildOrUpgrade={handleBuildOrUpgrade}
+              onBuildHouse={handleBuildHouse}
+              onRepairStructure={handleRepairStructure}
+              onAdjustWorkers={handleAdjustWorkers}
+              onTrainSoldier={handleTrainSoldier}
+              onToggleSally={handleToggleSally}
+              onOrderEvacuation={handleOrderEvacuation}
+              onSetGateMode={handleSetGateMode}
+              onSetDoctrine={handleSetDoctrine}
+              onExecuteStewardAction={handleExecuteStewardAction}
+              onSelectKingdom={handleSelectKingdom}
+              onOpenDiplomacy={(kid) => setDiplomacyKingdomId(kid)}
+              onOpenAttackCampaign={handleOpenAttackCampaign}
+              onLaunchCaravan={handleLaunchCaravan}
+            />
+          </div>
 
           {/* AI King Diplomacy Chat Modal */}
           {activeDiplomacyKingdom && (
@@ -1131,7 +1469,7 @@ export default function App() {
               state.phase = 'PLAYING';
               forceSyncUI();
             }}
-            onRestart={handleRestart}
+            onRestart={() => handleRestart()}
           />
         </>
       )}

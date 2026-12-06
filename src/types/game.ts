@@ -14,6 +14,40 @@ export interface Resources {
 
 export type ResourceKey = keyof Resources;
 
+export type WorldResourceId =
+  | 'wheat'
+  | 'fish'
+  | 'wood'
+  | 'clay'
+  | 'stone'
+  | 'horse'
+  | 'salt'
+  | 'iron'
+  | 'gold';
+
+export type WorldBiomeId = 'sea' | 'plain' | 'forest' | 'hill' | 'mount' | 'desert';
+
+export interface WorldProductionModifiers {
+  food: number;
+  wood: number;
+  stone: number;
+  iron: number;
+  gold: number;
+  cavalryGoldDiscount: number;
+}
+
+export interface WorldSummary {
+  seed: number;
+  luckGrade: string;
+  betterPct: number;
+  homeCol: number;
+  homeRow: number;
+  nearbyCounts: Partial<Record<WorldResourceId, number>>;
+  missingKeys: WorldResourceId[];
+  wealthScore: number;
+  modifiers: WorldProductionModifiers;
+}
+
 export type SoldierType = 'spearman' | 'archer' | 'cavalry' | 'engineer';
 
 export type BuildingType =
@@ -98,15 +132,33 @@ export interface ProjectileEntity {
   splashRadius: number;
 }
 
+export type ParticleKind =
+  | 'dust'
+  | 'spark'
+  | 'blood'
+  | 'splinter'
+  | 'ring'
+  | 'ember'
+  | 'smoke'
+  | 'arrow_shard';
+
 export interface ParticleEntity {
   x: number;
   y: number;
   vx: number;
   vy: number;
+  z?: number;
+  vz?: number;
+  gravity?: number;
+  drag?: number;
   life: number;
   maxLife: number;
   size: number;
+  endSize?: number;
   color: string;
+  kind?: ParticleKind;
+  angle?: number;
+  spin?: number;
 }
 
 export interface FloatingText {
@@ -156,8 +208,74 @@ export interface LogisticsCarrier {
   dy: number;
   cargoAmount: number;
   woodReserved: number;
+  ironReserved?: number;
+  forgingImported?: boolean;
   blockedByGate: boolean;
 }
+
+export interface WorkshopInventory {
+  craftedTools: number;
+  forgedWeapons: number;
+  toolsProducedTotal: number;
+}
+
+export type CivilianRole =
+  | 'farmer'
+  | 'miner'
+  | 'lumberjack'
+  | 'merchant'
+  | 'villager'
+  | 'smith';
+
+export type CivilianState = 'working' | 'fleeing' | 'sheltered' | 'dead';
+
+export interface CivilianEntity {
+  id: string;
+  role: CivilianRole;
+  label: string;
+  gx: number;
+  gy: number;
+  homeGx: number;
+  homeGy: number;
+  vx: number;
+  vy: number;
+  hp: number;
+  maxHp: number;
+  state: CivilianState;
+  facilityId?: string;
+  outsideWalls: boolean;
+  tunic: string;
+  hat: string;
+  headgear: 'cap' | 'turban' | 'straw_hat';
+  tool?: 'pickaxe' | 'axe' | 'hammer' | 'scythe';
+  cargo?: 'basket' | 'water_jar';
+  hitFlash: number;
+  panicSeed: number;
+}
+
+export interface BattlefieldCorpse {
+  id: string;
+  gx: number;
+  gy: number;
+  kind: 'enemy' | 'soldier' | 'civilian';
+  tunic: string;
+  facing: 1 | -1;
+  life: number;
+  maxLife: number;
+  bloodPoolRadius: number;
+}
+
+export interface DestructionDebris {
+  id: string;
+  gx: number;
+  gy: number;
+  kind: 'rubble' | 'scorch' | 'timber_splinter';
+  life: number;
+  maxLife: number;
+  scale: number;
+}
+
+export type GateEmergencyMode = 'auto' | 'open_for_evac' | 'sealed';
 
 export type DiplomaticStance = 'war' | 'hostile' | 'neutral' | 'peace' | 'allied';
 
@@ -195,6 +313,9 @@ export interface Kingdom {
   color: string;
   mapX: number; // 0..1000 world map coords
   mapY: number;
+  worldCol?: number;
+  worldRow?: number;
+  worldNearby?: Partial<Record<WorldResourceId, number>>;
   militaryPower: number;
   relation: number; // -100..100
   stance: DiplomaticStance;
@@ -299,6 +420,66 @@ export interface TrainingOrder {
   totalSec: number;
 }
 
+export interface RoyalFamilyMember {
+  id: string;
+  name: string;
+  title: string;
+  role: string;
+  age: number;
+}
+
+export interface CitizenFamily {
+  id: string;
+  surname: string;
+  trade: string;
+  members: number;
+  adults: number;
+  children: number;
+  elders: number;
+  assignedHouseIndex: number | null; // 1..builtHouses or null if unhoused
+}
+
+export interface HousingSummary {
+  royalFamilyCount: number;
+  commonerPopulation: number;
+  totalPopulationWithRoyals: number;
+  membersPerHouse: number;
+  builtHouses: number;
+  maxHouses: number;
+  housesRequired: number;
+  housingCapacity: number;
+  housingDeficit: number;
+  unhousedCitizens: number;
+  occupancyPct: number;
+  nextHouseThresholdPop: number;
+  needsNewHouse: boolean;
+}
+
+export interface PopulationDynamicsReport {
+  dailyBirthRate: number;
+  dailyDeathRate: number;
+  netDailyChange: number;
+  growthFactors: {
+    baseRate: number;
+    nutritionFactor: number;
+    housingFactor: number;
+    moraleFactor: number;
+    peaceActive: boolean;
+    atCap: boolean;
+  };
+  mortalityFactors: {
+    naturalDeaths: number;
+    exposureDeaths: number;
+    famineDeaths: number;
+    siegeStressDeaths: number;
+    wellSanitationFactor: number;
+  };
+  totalBirths: number;
+  totalDeaths: number;
+  lastDayBirths: number;
+  lastDayDeaths: number;
+}
+
 export interface GameState {
   phase: GamePhase;
   seed: number;
@@ -337,6 +518,26 @@ export interface GameState {
   facilityBuffers: Resources;
   logisticsCarriers: LogisticsCarrier[];
   logisticsDeliveriesCount: number;
+  workshopInventory?: WorkshopInventory;
+  civilians: CivilianEntity[];
+  corpses: BattlefieldCorpse[];
+  destructionDebris: DestructionDebris[];
+  civilianCasualties: number;
+  evacuationOrdered: boolean;
+  gateEmergencyMode: GateEmergencyMode;
+  civilianPopulation?: number;
+  maxPopulation?: number;
+  royalFamily?: RoyalFamilyMember[];
+  citizenFamilies?: CitizenFamily[];
+  builtHouses?: number;
+  maxHouses?: number;
+  populationGrowthAccum?: number;
+  populationDeathAccum?: number;
+  totalBirths?: number;
+  totalDeaths?: number;
+  lastDayBirths?: number;
+  lastDayDeaths?: number;
+  worldSummary?: WorldSummary;
   victoryReason?: string;
   defeatReason?: string;
 }

@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>خريطة الثروات</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#1d1711;color:#f3e6c8;font:14px Tahoma,Arial,sans-serif;display:flex;height:100vh}
+aside{width:350px;overflow:auto;padding:14px;background:#241d16;border-left:1px solid #5c482c}
+main{flex:1;min-width:0;position:relative}
+canvas{display:block;width:100%;height:100%}
+button{font:bold 13px Tahoma,Arial;padding:8px 12px;border-radius:8px;border:1px solid #7a5f38;background:#2f261c;color:#f3e6c8;cursor:pointer}
+button.on,#new{background:#d9a860;color:#241d16}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.res{display:flex;gap:8px;align-items:flex-start;padding:7px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+.res:hover{background:#2f261c}.res.sel{border-color:#d9a860;background:#2f261c}
+.dot{width:22px;height:22px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:bold;font-size:12px;color:#17110b}
+small{color:#bfae8c;display:block;line-height:1.5}
+#luck{background:#2f261c;border-radius:10px;padding:10px;margin-bottom:12px;line-height:1.8}
+h3{margin:12px 0 6px}
+@media(max-width:760px){body{flex-direction:column;height:auto}main{height:70vh;order:-1}aside{width:100%}}
+</style>
+</head>
+<body>
+<aside>
+  <div class="row"><button id="new">لعبة جديدة</button><button id="bw" class="on">خريطة العالم</button><button id="bl">أرض قلعتك</button></div>
+  <div id="luck"></div>
+  <h3>مرجع الثروات (اضغط للتمييز)</h3>
+  <div id="ref"></div>
+</aside>
+<main><canvas id="c"></canvas></main>
+<script>
+const COLS=64, ROWS=48, RADIUS=9;
+// ============ المرجع: القواعد هنا هي نفسها المعروضة للاعب ============
+const RES=[
+ {id:'wheat',n:'قمح',  l:'ق',c:'#f2cf4a',count:22,value:3,why:'سهل خصب على بعد مربعين من نهر: مية للري وتربة طميية',ok:t=>t.b=='plain'&&t.dr<=2},
+ {id:'fish', n:'سمك',  l:'س',c:'#8fe3ff',count:14,value:2,why:'مية ملاصقة للشاطئ: ضحلة وسهلة الصيد',ok:t=>t.b=='sea'&&t.shore},
+ {id:'wood', n:'خشب',  l:'خ',c:'#9be27a',count:28,value:2,why:'الغابات: بتنمو في الأراضي الرطبة',ok:t=>t.b=='forest'},
+ {id:'clay', n:'طين',  l:'ط',c:'#e0956a',count:10,value:2,why:'ضفاف الأنهار: النهر بيرسّب الطين',ok:t=>t.land&&t.b!='mount'&&t.b!='hill'&&t.dr==1},
+ {id:'stone',n:'حجر',  l:'ح',c:'#d6d0c4',count:16,value:3,why:'التلال: الصخر قريب من السطح',ok:t=>t.b=='hill'},
+ {id:'horse',n:'خيول', l:'ل',c:'#d8a8ff',count:7, value:4,why:'سهول مفتوحة بعيدة عن الأنهار: مراعي واسعة',ok:t=>t.b=='plain'&&t.dr>3},
+ {id:'salt', n:'ملح',  l:'م',c:'#ffffff',count:7, value:4,why:'صحراء أو شاطئ جاف: تبخر المية بيسيب الملح',ok:t=>t.b=='desert'||(t.land&&t.shore&&t.m<.45)},
+ {id:'iron', n:'حديد', l:'د',c:'#ff8f7a',count:9, value:5,why:'الجبال: العروق المعدنية بتظهر في الصخور المرفوعة',ok:t=>t.b=='mount'},
+ {id:'gold', n:'ذهب',  l:'ذ',c:'#ffb300',count:3, value:9,why:'نادر: جبل قريب من مجرى نهر',ok:t=>t.b=='mount'&&t.dr<=3}
+];
+const BIOME={sea:['بحر أو بحيرة','#2f6784'],plain:['سهل','#8aa550'],forest:['غابة','#4f7a37'],hill:['تلال','#a3915f'],mount:['جبل','#857b6d'],desert:['صحراء','#d3b676']};
+
+function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function noise(r){const G=Array.from({length:4096},r),v=(x,y)=>G[((x&63)+(y&63)*64)],f=t=>t*t*(3-2*t);
+  const n=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),a=f(x-i),b=f(y-j);return (v(i,j)*(1-a)+v(i+1,j)*a)*(1-b)+(v(i,j+1)*(1-a)+v(i+1,j+1)*a)*b;};
+  return(x,y)=>n(x/13,y/13)*.62+n(x/6+20,y/6+9)*.27+n(x/3+7,y/3+31)*.11;}
+
+function generate(seed){
+  const r=rng(seed), nh=noise(r), nm=noise(r), T=[];
+  const at=(x,y)=>x>=0&&y>=0&&x<COLS&&y<ROWS?T[y*COLS+x]:null;
+  const near=t=>[[1,0],[-1,0],[0,1],[0,-1]].map(d=>at(t.x+d[0],t.y+d[1])).filter(Boolean);
+  // 1) الارتفاع: البحر في الشرق، والأرض ترتفع ناحية الغرب
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const east=x/COLS;
+    T.push({x,y,h:nh(x,y)+(1-east)*.16-Math.max(0,east-.72)*1.35,m:0,river:false,dr:99,res:null});}
+  const hs=T.map(t=>t.h).sort((a,b)=>a-b), q=p=>hs[Math.floor(p*(hs.length-1))];
+  const sea=q(.17), hill=q(.76), mount=q(.89);
+  T.forEach(t=>t.land=t.h>sea);
+  T.forEach(t=>t.shore=near(t).some(n=>n.land!=t.land));
+  // 2) الأنهار: تنبع من الجبال وتنزل لحد البحر دايماً
+  const open=T.filter(t=>!t.land), seen=new Set(open);
+  while(open.length){let k=0;for(let i=1;i<open.length;i++)if(open[i].f===undefined?open[i].h<(open[k].f??open[k].h):open[i].f<(open[k].f??open[k].h))k=i;
+    const c=open.splice(k,1)[0];near(c).forEach(n=>{if(!seen.has(n)){seen.add(n);n.down=c;n.f=Math.max(n.h+r()*.015,(c.f??c.h)+.0001);open.push(n);}});}
+  const sources=T.filter(t=>t.h>mount&&t.x<COLS*.65).map(t=>[r(),t]).sort((a,b)=>a[0]-b[0]).map(a=>a[1]), used=[];
+  for(const s of sources){if(used.length>=4)break;if(used.some(u=>Math.hypot(u.x-s.x,u.y-s.y)<13))continue;used.push(s);
+    for(let c=s;c&&c.land;c=c.down)c.river=true;}
+  // 3) المسافة من النهر ثم الرطوبة ثم نوع الأرض
+  let wave=T.filter(t=>t.river);wave.forEach(t=>t.dr=0);
+  for(let d=1;d<=8;d++){const nx=[];wave.forEach(c=>near(c).forEach(n=>{if(n.land&&n.dr>d){n.dr=d;nx.push(n);}}));wave=nx;}
+  T.forEach(t=>{t.m=nm(t.x+40,t.y+40)+Math.max(0,4-t.dr)*.035;
+    t.b=!t.land?'sea':t.h>mount?'mount':t.h>hill?'hill':t.m>.57?'forest':(t.m<.4&&t.dr>3)?'desert':'plain';});
+  // 4) الثروات: كل نوع في بيئته فقط، بعدد محدود ومسافة بين المناجم
+  [...RES].reverse().forEach(R=>{const c=T.filter(t=>!t.res&&!t.river&&R.ok(t)).map(t=>[r(),t]).sort((a,b)=>a[0]-b[0]);let n=0;const got=[];
+    for(const [,t] of c){if(n>=R.count)break;if(got.some(g=>Math.hypot(g.x-t.x,g.y-t.y)<(R.id=='wheat'?2.5:4)))continue;t.res=R.id;got.push(t);n++;}});
+  // 5) أماكن القلاع
+  const around=(c,R)=>T.filter(t=>Math.hypot(t.x-c.x,t.y-c.y)<=R);
+  const score=c=>{const a=around(c,RADIUS),k={};a.forEach(t=>{if(t.res)k[t.res]=(k[t.res]||0)+1});
+    return{k,total:RES.reduce((s,R)=>s+(k[R.id]||0)*R.value,0),water:a.some(t=>t.river)};};
+  const spots=T.filter(t=>t.b=='plain'&&!t.res&&!t.river&&t.x>3&&t.y>3&&t.x<COLS-4&&t.y<ROWS-4&&around(t,2).every(n=>n.land&&n.b!='mount'));
+  // الحد الأدنى للبقاء: مية + أكل + خشب + حجر
+  const viable=spots.map(t=>({t,s:score(t)})).filter(({s})=>s.water&&(s.k.wheat||s.k.fish)&&s.k.wood&&s.k.stone);
+  if(viable.length<5)return null;
+  const home=viable[Math.floor(r()*viable.length)];
+  const castles=[home];
+  for(const c of viable.map(v=>[r(),v]).sort((a,b)=>a[0]-b[0]).map(a=>a[1])){if(castles.length>=5)break;
+    if(castles.every(o=>Math.hypot(o.t.x-c.t.x,o.t.y-c.t.y)>=13))castles.push(c);}
+  // لو المواقع الكاملة مش كفاية، الممالك التانية تاخد أي سهل مناسب
+  for(const c of spots.map(t=>[r(),t]).sort((a,b)=>a[0]-b[0]).map(a=>a[1])){if(castles.length>=5)break;
+    if(castles.every(o=>Math.hypot(o.t.x-c.x,o.t.y-c.y)>=11))castles.push({t:c,s:score(c)});}
+  if(castles.length<5)return null;
+  const better=viable.filter(v=>v.s.total<home.s.total).length/viable.length;
+  return{seed,T,at,home,castles,better};
+}
+function newWorld(seed){let w;while(!(w=generate(seed)))seed++;return w;}
+
+// ============ الرسم ============
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+let world,local=false,sel=null,W,H;
+const NAMES=['قلعتك','وادي الحديد','السهول الخضراء','ميناء المرجان','قلعة الرماد'];
+function poly(p,c){g.beginPath();p.forEach((q,i)=>i?g.lineTo(...q):g.moveTo(...q));g.closePath();g.fillStyle=c;g.fill();}
+const ell=(x,y,a,b,c)=>{g.beginPath();g.ellipse(x,y,a,b,0,0,7);g.fillStyle=c;g.fill();};
+function badge(x,y,R,s){const dim=sel&&sel!=R.id;g.globalAlpha=dim?.15:1;ell(x,y,s+2,s+2,'#17110b');ell(x,y,s,s,R.c);
+  g.fillStyle='#17110b';g.font=`bold ${s*1.35}px Tahoma`;g.fillText(R.l,x,y+1);g.globalAlpha=1;}
+function deco(t,x,y,u){
+  if(t.b=='mount'){poly([[x-u*.55,y+u*.25],[x,y-u*.75],[x,y+u*.4]],'#aaa092');poly([[x,y+u*.4],[x,y-u*.75],[x+u*.55,y+u*.25]],'#625b52');poly([[x-u*.17,y-u*.42],[x,y-u*.75],[x+u*.17,y-u*.42]],'#fff');}
+  else if(t.b=='forest'){[[-.2,.1],[.2,.22]].forEach(([a,b])=>poly([[x+(a-.2)*u,y+b*u],[x+a*u,y+(b-.55)*u],[x+(a+.2)*u,y+b*u]],'#2e5a2b'));}
+  else if(t.b=='hill'){g.beginPath();g.ellipse(x,y+u*.15,u*.38,u*.28,0,Math.PI,0);g.fillStyle='#8c7a4b';g.fill();}
+}
+function castle(x,y,s,mine){ell(x,y,s,s,mine?'#ffd95a':'#41bdf0');ell(x,y,s*.82,s*.82,'#1c160f');g.fillStyle='#eee5d2';
+  [[-.5,-.35,.28,.75],[.22,-.35,.28,.75],[-.25,-.05,.5,.45]].forEach(r=>g.fillRect(x+r[0]*s,y+r[1]*s,r[2]*s,r[3]*s));}
+function tag(s,x,y){g.font='bold 12px Tahoma';const w=g.measureText(s).width+14;g.fillStyle='rgba(20,15,10,.85)';g.fillRect(x-w/2,y-9,w,19);g.fillStyle='#ffe9b0';g.fillText(s,x,y+1);}
+
+function draw(){
+  g.clearRect(0,0,W,H);g.textAlign='center';g.textBaseline='middle';g.direction='rtl';
+  const h=world.home.t;
+  if(!local){
+    const u=Math.min(W/COLS,H/ROWS),ox=(W-u*COLS)/2,oy=(H-u*ROWS)/2,P=(x,y)=>[ox+(x+.5)*u,oy+(y+.5)*u];
+    world.T.forEach(t=>{g.fillStyle=BIOME[t.b][1];g.fillRect(ox+t.x*u,oy+t.y*u,u+1,u+1);});
+    g.strokeStyle='#58b4d6';g.lineWidth=u*.38;g.lineCap='round';g.beginPath();
+    world.T.forEach(t=>{if(t.river&&t.down){g.moveTo(...P(t.x,t.y));g.lineTo(...P(t.down.x,t.down.y));}});g.stroke();
+    world.T.forEach(t=>{if(!t.river)deco(t,...P(t.x,t.y),u)});
+    g.beginPath();g.arc(...P(h.x,h.y),RADIUS*u,0,7);g.setLineDash([8,6]);g.strokeStyle='#ffd95a';g.lineWidth=2;g.stroke();g.setLineDash([]);
+    world.T.forEach(t=>{if(t.res){const R=RES.find(r=>r.id==t.res);badge(...P(t.x,t.y),R,Math.max(5,u*(sel==R.id?.75:.52)));}});
+    world.castles.forEach((c,i)=>{const [x,y]=P(c.t.x,c.t.y);castle(x,y,Math.max(10,u*(i?1:1.35)),!i);tag(NAMES[i],x,y+u*2.2);});
+  }else{
+    // نفس بيانات الخريطة بمنظور مائل حوالين قلعتك
+    const u=Math.min(W/(RADIUS*2.9),H/(RADIUS*1.6)),P=(x,y)=>[W/2+(x-y)*u/2,H/2+(x+y)*u/4];
+    const list=world.T.filter(t=>Math.abs(t.x-h.x)<=RADIUS&&Math.abs(t.y-h.y)<=RADIUS).sort((a,b)=>a.x+a.y-b.x-b.y);
+    const mid=t=>P(t.x-h.x,t.y-h.y);
+    list.forEach(t=>{const x=t.x-h.x,y=t.y-h.y;poly([P(x-.5,y-.5),P(x+.52,y-.5),P(x+.52,y+.52),P(x-.5,y+.52)],BIOME[t.b][1]);});
+    g.strokeStyle='#58b4d6';g.lineWidth=u*.22;g.lineCap='round';g.beginPath();
+    list.forEach(t=>{if(t.river&&t.down){g.moveTo(...mid(t));g.lineTo(...mid(t.down));}});g.stroke();
+    list.forEach(t=>{const [x,y]=mid(t);if(!t.river&&t!==h)deco(t,x,y,u*.75);
+      if(t===h){castle(x,y-u*.3,u*.75,true);}
+      if(t.res){const R=RES.find(r=>r.id==t.res);badge(x,y-u*.15,R,u*.2);}});
+    tag('قلعتك',W/2,H/2+u*.7);
+  }
+}
+function panel(){
+  const {home,better,seed}=world,k=home.s.k;
+  const grade=better>.8?'حظ ممتاز':better>.55?'حظ جيد':better>.25?'حظ متوسط':'بداية صعبة';
+  const have=RES.filter(r=>k[r.id]).map(r=>`${r.n} ${k[r.id]}`).join('، ');
+  const miss=RES.filter(r=>!k[r.id]).map(r=>r.n).join('، ')||'لا شيء';
+  document.getElementById('luck').innerHTML=`<b>${grade}</b> (أفضل من ${Math.round(better*100)}% من المواقع الممكنة)<br>قريب منك: ${have}<br>ناقصك (تجارة أو غزو): ${miss}<small>رقم العالم: ${seed}</small>`;
+  document.getElementById('ref').innerHTML=RES.map(r=>`<div class="res ${sel==r.id?'sel':''}" data-id="${r.id}"><span class="dot" style="background:${r.c}">${r.l}</span><span><b>${r.n}</b> · قيمة ${r.value} · حتى ${r.count} مواقع<small>${r.why}</small></span></div>`).join('');
+}
+function resize(){const d=devicePixelRatio||1,b=cv.parentElement.getBoundingClientRect();W=b.width;H=b.height;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);draw();}
+function start(seed){world=newWorld(seed);try{localStorage.setItem('seed',world.seed)}catch(e){}panel();resize();}
+const view=v=>{local=v;document.getElementById('bw').className=v?'':'on';document.getElementById('bl').className=v?'on':'';draw();};
+document.getElementById('new').onclick=()=>{if(confirm('تبدأ لعبة جديدة بعالم جديد؟'))start(Math.random()*1e9|0);};
+document.getElementById('bw').onclick=()=>view(false);
+document.getElementById('bl').onclick=()=>view(true);
+document.getElementById('ref').onclick=e=>{const d=e.target.closest('.res');if(d){sel=sel==d.dataset.id?null:d.dataset.id;panel();draw();}};
+addEventListener('resize',resize);
+let saved=null;try{saved=localStorage.getItem('seed')}catch(e){}
+start(saved?+saved:Math.random()*1e9|0);
+</script>
+</body>
+</html>

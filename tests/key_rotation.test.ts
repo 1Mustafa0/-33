@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
-import { GeminiKeyPool, loadGeminiApiKeys } from '../src/server/geminiKeyPool';
+import {
+  GeminiKeyPool,
+  formatGeminiError,
+  isDeadlineOrTimeoutError,
+  isRetryableGeminiError,
+  loadGeminiApiKeys,
+} from '../src/server/geminiKeyPool';
 
 // 1. Load up to 4 unique keys from env
 const loaded = loadGeminiApiKeys({
@@ -49,5 +55,15 @@ await assert.rejects(
     }, () => 3000),
   /429/
 );
+
+// 4. 504 DEADLINE_EXCEEDED errors are treated as retryable and formatted cleanly as HTTP 504 (never 500)
+const deadlineErr = new Error(
+  '{"error":{"code":504,"message":"Deadline expired before operation could complete.","status":"DEADLINE_EXCEEDED"}}'
+);
+assert.equal(isDeadlineOrTimeoutError(deadlineErr), true);
+assert.equal(isRetryableGeminiError(deadlineErr), true);
+const formatted504 = formatGeminiError(deadlineErr, 1);
+assert.equal(formatted504.status, 504);
+assert.ok(formatted504.message.includes('504'));
 
 console.log('KEY_ROTATION_TEST_PASS');

@@ -82,14 +82,44 @@ function makeBlueprint(
   };
 }
 
+export const CITADEL_WALL_BOUNDS = {
+  minX: 14,
+  maxX: 34,
+  minY: 14,
+  maxY: 34,
+  gateX: 34,
+  gateYStart: 24,
+  gateYEnd: 25,
+} as const;
+
+export const RESIDENTIAL_HOUSE_IDS = [
+  'house_1',
+  'house_2',
+  'house_3',
+  'house_4',
+  'house_5',
+  'house_6',
+  'house_7',
+  'house_8',
+  'house_9',
+  'house_10',
+  'house_11',
+  'house_12',
+  'house_13',
+  'house_14',
+] as const;
+
+export type ResidentialHouseId = (typeof RESIDENTIAL_HOUSE_IDS)[number];
+
 /**
  * Stage 1 Discrete Grid Footprints — every structure snaps strictly to integer
- * tile coordinates with ≥1-tile walkable streets/lanes separating footprints.
+ * tile coordinates with >=1-tile walkable streets/lanes separating footprints
+ * inside the expanded 19x19 courtyard (gx, gy in [15..33]).
  */
 export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
   keep_main: makeBlueprint({
     id: 'keep_main',
-    labelAr: 'القصبة الملكية',
+    labelAr: 'القصبة الملكية (مقر العائلة الحاكمة)',
     zone: 'courtyard',
     tier: 'keep',
     minGx: 23,
@@ -104,8 +134,8 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'ثكنات الجند',
     zone: 'courtyard',
     tier: 'workshop',
-    minGx: 19,
-    minGy: 20,
+    minGx: 18,
+    minGy: 19,
     w: 3,
     h: 3,
     heightPx: CASTLE_ENGINEERING.elevationsPx.workshopRoofPeak,
@@ -116,7 +146,7 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'المسبك والحدادة',
     zone: 'courtyard',
     tier: 'workshop',
-    minGx: 19,
+    minGx: 18,
     minGy: 26,
     w: 2,
     h: 2,
@@ -125,10 +155,10 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
   }),
   storage_yard: makeBlueprint({
     id: 'storage_yard',
-    labelAr: 'مخزن الموارد والحجر',
+    labelAr: 'مخزن الموارد والأدوات',
     zone: 'courtyard',
     tier: 'civilian',
-    minGx: 22,
+    minGx: 21,
     minGy: 27,
     w: 3,
     h: 2,
@@ -147,21 +177,154 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak - 2,
     allowedTerrain: ['courtyard'],
   }),
-  house_north: makeBlueprint({
-    id: 'house_north',
-    labelAr: 'بيوت الرعية',
+  // 14 Residential Commoner House Plots (2x2 each, 6 citizens per house)
+  house_1: makeBlueprint({
+    id: 'house_1',
+    labelAr: 'بيت الرعية #1',
     zone: 'courtyard',
     tier: 'civilian',
-    minGx: 26,
+    minGx: 27,
     minGy: 19,
     w: 2,
     h: 2,
     heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
     allowedTerrain: ['courtyard'],
   }),
-  house_mid: makeBlueprint({
-    id: 'house_mid',
-    labelAr: 'بيوت الرعية',
+  house_2: makeBlueprint({
+    id: 'house_2',
+    labelAr: 'بيت الرعية #2',
+    zone: 'courtyard',
+    tier: 'civilian',
+    minGx: 27,
+    minGy: 29,
+    w: 2,
+    h: 2,
+    heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
+    allowedTerrain: ['courtyard'],
+  }),
+  house_3: makeBlueprint({
+    id: 'house_3',
+    labelAr: 'بيت الرعية #3',
+    zone: 'courtyard',
+    tier: 'civilian',
+    minGx: 22,
+    minGy: 16,
+    w: 2,
+    h: 2,
+    heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
+    allowedTerrain: ['courtyard'],
+  }),
+  house_4: makeBlueprint({
+    id: 'house_4',
+    labelAr: 'بيت الرعية #4',
+    zone: 'courtyard',
+    tier: 'civilian',
+    minGx: 22,
+    minGy: 30,
+    w: 2,
+    h: 2,
+    heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
+    allowedTerrain: ['courtyard'],
+  }),
+  house_5: makeBlueprint({
+    id: 'house_5',
+    labelAr: 'بيت الرعية #5',
+    zone: 'courtyard',
+    tier: 'civilian',
+    minGx: 30,
+    minGy: 19,
+    w: 2,
+    h: 2,
+    heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
+    allowedTerrain: ['courtyard'],
+  }),
+  house_6: makeBlueprint({
+    id: 'house_6',
+    labelAr: 'بيت الرعية #6',
+    zone: 'courtyard',
+    tier: 'civilian',
+    minGx: 29,
+    minGy: 26,
+    w: 2,
+    h: 2,
+    heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
+    allowedTerrain: ['courtyard'],
+  }),
+  house_7: makeBlueprint({
+    id: 'house_7',
+    labelAr: 'بيت الرعية #7',
+    zone: 'courtyard',
+    tier: 'civilian',
+    minGx: 18,
+    minGy: 16,
+    w: 2,
+    h: 2,
+    heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
+    allowedTerrain: ['courtyard'],
+  }),
+  house_8: makeBlueprint({
+    id: 'house_8',
+    labelAr: 'بيت الرعية #8',
+    zone: 'courtyard',
+    tier: 'civilian',
+    minGx: 27,
+    minGy: 16,
+    w: 2,
+    h: 2,
+    heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
+    allowedTerrain: ['courtyard'],
+  }),
+  house_9: makeBlueprint({
+    id: 'house_9',
+    labelAr: 'بيت الرعية #9',
+    zone: 'courtyard',
+    tier: 'civilian',
+    minGx: 30,
+    minGy: 16,
+    w: 2,
+    h: 2,
+    heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
+    allowedTerrain: ['courtyard'],
+  }),
+  house_10: makeBlueprint({
+    id: 'house_10',
+    labelAr: 'بيت الرعية #10',
+    zone: 'courtyard',
+    tier: 'civilian',
+    minGx: 30,
+    minGy: 29,
+    w: 2,
+    h: 2,
+    heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
+    allowedTerrain: ['courtyard'],
+  }),
+  house_11: makeBlueprint({
+    id: 'house_11',
+    labelAr: 'بيت الرعية #11',
+    zone: 'courtyard',
+    tier: 'civilian',
+    minGx: 19,
+    minGy: 30,
+    w: 2,
+    h: 2,
+    heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
+    allowedTerrain: ['courtyard'],
+  }),
+  house_12: makeBlueprint({
+    id: 'house_12',
+    labelAr: 'بيت الرعية #12',
+    zone: 'courtyard',
+    tier: 'civilian',
+    minGx: 16,
+    minGy: 29,
+    w: 2,
+    h: 2,
+    heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
+    allowedTerrain: ['courtyard'],
+  }),
+  house_13: makeBlueprint({
+    id: 'house_13',
+    labelAr: 'بيت الرعية #13',
     zone: 'courtyard',
     tier: 'civilian',
     minGx: 27,
@@ -171,25 +334,26 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
     allowedTerrain: ['courtyard'],
   }),
-  house_south: makeBlueprint({
-    id: 'house_south',
-    labelAr: 'بيوت الرعية',
+  house_14: makeBlueprint({
+    id: 'house_14',
+    labelAr: 'بيت الرعية #14',
     zone: 'courtyard',
     tier: 'civilian',
-    minGx: 27,
-    minGy: 27,
+    minGx: 30,
+    minGy: 22,
     w: 2,
     h: 2,
     heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
     allowedTerrain: ['courtyard'],
   }),
+  // Relocated Outskirts (outside 14..34 expanded perimeter ring)
   quarry_1: makeBlueprint({
     id: 'quarry_1',
     labelAr: 'محجر الصخور',
     zone: 'outskirts',
     tier: 'workshop',
     minGx: 23,
-    minGy: 14,
+    minGy: 9,
     w: 3,
     h: 3,
     heightPx: CASTLE_ENGINEERING.elevationsPx.workshopRoofPeak + 8,
@@ -200,7 +364,7 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'معسكر الأخشاب',
     zone: 'outskirts',
     tier: 'civilian',
-    minGx: 14,
+    minGx: 9,
     minGy: 23,
     w: 3,
     h: 3,
@@ -212,7 +376,7 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'الحقول والمخازن',
     zone: 'outskirts',
     tier: 'civilian',
-    minGx: 32,
+    minGx: 37,
     minGy: 19,
     w: 2,
     h: 3,
@@ -225,7 +389,7 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     zone: 'outskirts',
     tier: 'civilian',
     minGx: 23,
-    minGy: 32,
+    minGy: 37,
     w: 3,
     h: 2,
     heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak - 2,
@@ -236,7 +400,7 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'البوابة الرئيسية المحصنة',
     zone: 'perimeter',
     tier: 'gate_tower',
-    minGx: 30,
+    minGx: 34,
     minGy: 24,
     w: 1,
     h: 2,
@@ -253,8 +417,8 @@ export const COURTYARD_WALL_STAIRS: Array<{
   gy: number;
   axis: 'north_wall' | 'west_wall';
 }> = [
-  { gx: 23.0, gy: 19.24, axis: 'north_wall' },
-  { gx: 19.24, gy: 24.1, axis: 'west_wall' },
+  { gx: 23.0, gy: 15.24, axis: 'north_wall' },
+  { gx: 15.24, gy: 24.1, axis: 'west_wall' },
 ];
 
 export const TIER_LABELS_AR: Record<ElevationTier, string> = {
@@ -300,6 +464,22 @@ export function getStructureBlueprintInfo(structureId: string): {
       areaSqM: 16,
       heightMeters: getBlueprintElevationMeters(CASTLE_ENGINEERING.elevationsPx.cornerTowerMerlon),
       tierLabel: TIER_LABELS_AR.corner_tower,
+    };
+  }
+  if (structureId.startsWith('mangonel_')) {
+    return {
+      footprintText: '1×1 منصة حصار علوية',
+      areaSqM: 16,
+      heightMeters: getBlueprintElevationMeters(CASTLE_ENGINEERING.elevationsPx.cornerTowerMerlon + 4),
+      tierLabel: 'منجنيق ثقيل أعلى السور',
+    };
+  }
+  if (structureId === 'oil_gate') {
+    return {
+      footprintText: '1×1 أعلى جسر البوابة',
+      areaSqM: 16,
+      heightMeters: getBlueprintElevationMeters(CASTLE_ENGINEERING.elevationsPx.gatehouseDeck + 12),
+      tierLabel: 'فخ دفاعي حراري فوق المدخل',
     };
   }
   return null;
@@ -350,13 +530,18 @@ export function validateEngineeringBlueprints(
         continue;
       }
       if (!cell.unlocked) {
-        errors.push(`${a.id} يقع داخل الضباب المقفول عند (${tile.gx},${tile.gy})`);
+        errors.push(`${a.id} خارج النطاق المتاح عند (${tile.gx},${tile.gy})`);
       }
       if (a.allowedTerrain && !a.allowedTerrain.includes(cell.kind as never)) {
         errors.push(`${a.id} على تضاريس غير مناسبة (${cell.kind}) عند (${tile.gx},${tile.gy})`);
       }
       if (a.zone === 'courtyard') {
-        if (tile.gx < 19 || tile.gx > 29 || tile.gy < 19 || tile.gy > 29) {
+        if (
+          tile.gx < CITADEL_WALL_BOUNDS.minX + 1 ||
+          tile.gx > CITADEL_WALL_BOUNDS.maxX - 1 ||
+          tile.gy < CITADEL_WALL_BOUNDS.minY + 1 ||
+          tile.gy > CITADEL_WALL_BOUNDS.maxY - 1
+        ) {
           errors.push(`${a.id} خارج الساحة الداخلية عند (${tile.gx},${tile.gy})`);
         }
       }

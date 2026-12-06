@@ -191,8 +191,9 @@ export function computeMilitaryPowerReport(state: GameState): MilitaryPowerRepor
     facilities,
     counts,
     state.resources.wood,
-    GAME_BALANCE.totalWorkers,
-    state.kingdoms
+    state.civilianPopulation ?? GAME_BALANCE.totalWorkers,
+    state.kingdoms,
+    state.worldSummary?.modifiers
   );
   const sustainable = eco.netPerDay.food >= 0 && eco.netPerDay.gold >= 0;
   const statusLabel = sustainable

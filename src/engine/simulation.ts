@@ -12,17 +12,42 @@ import {
   type FacilityWorkerState,
 } from './economy';
 import {
+  CITADEL_RING,
+  isInsideCitadelWalls,
+  isoGridToSimPoint,
+  simPointToIsoGrid,
+} from './isoGrid';
+import {
+  createInitialCitizenFamilies,
+  createInitialRoyalFamily,
+  ensureDemographicsState,
+  recordFamilyCasualty,
+  stepDailyDemographics,
+} from './demographics';
+import {
   createInitialLogisticsState,
+  ensureLogisticsState,
   stepCastleLogistics,
 } from './logistics';
 import { stepOffensiveCampaign } from './campaign';
+import {
+  assignWorldCastlesToKingdoms,
+  createWorldSummary,
+  newWorld,
+} from './worldGen';
 import type {
   AIDoctrine,
+  BattlefieldCorpse,
   CastleStructure,
+  CivilianEntity,
+  DestructionDebris,
   DifficultyLevel,
   GameState,
+  GateEmergencyMode,
   Kingdom,
   MilitaryTechId,
+  ParticleEntity,
+  ProjectileEntity,
   ResourceKey,
   Resources,
   SoldierType,
@@ -37,6 +62,313 @@ export function uid(prefix: string): string {
 
 export function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
+}
+
+const MAX_BATTLE_PARTICLES = 280;
+const LOW_PRIORITY_PARTICLE_CAP = 200;
+
+function pushBattleParticle(
+  state: GameState,
+  particle: ParticleEntity,
+  highPriority = true
+): void {
+  if (!highPriority && state.particles.length >= LOW_PRIORITY_PARTICLE_CAP) {
+    return;
+  }
+  if (state.particles.length >= MAX_BATTLE_PARTICLES) {
+    state.particles.shift();
+  }
+  state.particles.push(particle);
+}
+
+function emitSoldierMovementParticles(
+  state: GameState,
+  u: UnitEntity,
+  dt: number,
+  inBattle: boolean
+): void {
+  const speedMag = Math.hypot(u.vx, u.vy);
+  if (speedMag < 6 || u.unitClass === 'archer') return;
+
+  const isCavalry = u.unitClass === 'cavalry';
+  const isRam = u.unitClass === 'battering_ram';
+  const baseRate = isCavalry ? 14 : isRam ? 10 : inBattle ? 7.5 : 2.8;
+  const emitProb = Math.min(0.9, dt * baseRate);
+  if (Math.random() >= emitProb) return;
+
+  const dirX = u.vx / speedMag;
+  const dirY = u.vy / speedMag;
+  const behindX = u.x - dirX * (isCavalry ? 7 : isRam ? 10 : 4);
+  const behindY = u.y - dirY * (isCavalry ? 5 : isRam ? 8 : 3);
+
+  pushBattleParticle(
+    state,
+    {
+      x: behindX + (Math.random() - 0.5) * (isCavalry ? 7 : 5),
+      y: behindY + (Math.random() - 0.5) * 5,
+      vx: -dirX * (isCavalry ? 24 : 12) + (Math.random() - 0.5) * 16,
+      vy: -dirY * (isCavalry ? 20 : 10) + (Math.random() - 0.5) * 14,
+      z: isCavalry ? 1.5 : 0.8,
+      vz: (isCavalry ? 18 : 11) + Math.random() * 10,
+      gravity: 14,
+      drag: 2.4,
+      life: isCavalry ? 0.44 : 0.36,
+      maxLife: isCavalry ? 0.44 : 0.36,
+      size: isCavalry ? 2.6 : isRam ? 3.2 : 1.9,
+      endSize: isCavalry ? 6.6 : isRam ? 7.6 : 4.8,
+      color: isRam ? '#A89678' : inBattle ? '#C9B18A' : '#D6C4A4',
+      kind: 'dust',
+    },
+    false
+  );
+
+  // Kicked turf/pebbles from galloping cavalry hooves or heavy siege rush
+  if ((isCavalry || (inBattle && Math.random() < 0.32)) && Math.random() < 0.45) {
+    pushBattleParticle(
+      state,
+      {
+        x: behindX,
+        y: behindY,
+        vx: -dirX * 36 + (Math.random() - 0.5) * 28,
+        vy: -dirY * 32 + (Math.random() - 0.5) * 24,
+        z: 2,
+        vz: 34 + Math.random() * 20,
+        gravity: 210,
+        life: 0.32,
+        maxLife: 0.32,
+        size: 1.9,
+        color: '#785A3A',
+        kind: 'splinter',
+        angle: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 14,
+      },
+      false
+    );
+  }
+}
+
+function emitArrowLaunchParticles(
+  state: GameState,
+  startX: number,
+  startY: number,
+  targetX: number,
+  targetY: number,
+  faction: 'player' | 'enemy',
+  elevZ = 22
+): void {
+  const dx = targetX - startX;
+  const dy = targetY - startY;
+  const len = Math.max(1, Math.hypot(dx, dy));
+  const nx = dx / len;
+  const ny = dy / len;
+  for (let i = 0; i < 2; i++) {
+    pushBattleParticle(
+      state,
+      {
+        x: startX + nx * 6,
+        y: startY + ny * 6,
+        vx: nx * (35 + i * 18) + (Math.random() - 0.5) * 18,
+        vy: ny * (35 + i * 18) + (Math.random() - 0.5) * 18,
+        z: elevZ,
+        vz: 8 + Math.random() * 10,
+        gravity: 30,
+        drag: 3,
+        life: 0.16,
+        maxLife: 0.16,
+        size: 1.9,
+        endSize: 0.5,
+        color: faction === 'player' ? '#FEF3C7' : '#FED7AA',
+        kind: 'spark',
+      },
+      false
+    );
+  }
+}
+
+function emitArrowImpactParticles(
+  state: GameState,
+  p: ProjectileEntity,
+  hitKind: 'armored' | 'flesh' | 'ground'
+): void {
+  const dx = p.targetX - p.startX;
+  const dy = p.targetY - p.startY;
+  const len = Math.max(1, Math.hypot(dx, dy));
+  const nx = dx / len;
+  const ny = dy / len;
+  const ang = Math.atan2(dy, dx);
+
+  if (hitKind === 'armored') {
+    pushBattleParticle(state, {
+      x: p.targetX,
+      y: p.targetY,
+      vx: 0,
+      vy: 0,
+      z: 9,
+      life: 0.22,
+      maxLife: 0.22,
+      size: 2.2,
+      endSize: 12.5,
+      color: '#FDE68A',
+      kind: 'ring',
+    });
+    for (let k = 0; k < 4; k++) {
+      const defAng = ang + Math.PI + (Math.random() - 0.5) * 1.9;
+      const spd = 55 + Math.random() * 55;
+      pushBattleParticle(state, {
+        x: p.targetX,
+        y: p.targetY,
+        vx: Math.cos(defAng) * spd,
+        vy: Math.sin(defAng) * spd,
+        z: 11,
+        vz: 42 + Math.random() * 38,
+        gravity: 230,
+        drag: 1.4,
+        life: 0.26,
+        maxLife: 0.26,
+        size: 2.3,
+        endSize: 0.6,
+        color: k % 2 === 0 ? '#FEF08A' : '#FB923C',
+        kind: 'spark',
+      });
+    }
+    for (let k = 0; k < 2; k++) {
+      pushBattleParticle(state, {
+        x: p.targetX,
+        y: p.targetY,
+        vx: -nx * 32 + (Math.random() - 0.5) * 44,
+        vy: -ny * 32 + (Math.random() - 0.5) * 44,
+        z: 10,
+        vz: 36 + Math.random() * 24,
+        gravity: 220,
+        life: 0.36,
+        maxLife: 0.36,
+        size: 2.5,
+        color: '#D6B482',
+        kind: 'splinter',
+        angle: ang + (Math.random() - 0.5),
+        spin: (Math.random() - 0.5) * 18,
+      });
+    }
+    for (let k = 0; k < 2; k++) {
+      pushBattleParticle(state, {
+        x: p.targetX,
+        y: p.targetY,
+        vx: nx * 28 + (Math.random() - 0.5) * 32,
+        vy: ny * 28 + (Math.random() - 0.5) * 32,
+        z: 9,
+        vz: 28 + Math.random() * 22,
+        gravity: 240,
+        life: 0.32,
+        maxLife: 0.32,
+        size: 2.1,
+        endSize: 1.0,
+        color: '#DC2626',
+        kind: 'blood',
+      });
+    }
+  } else if (hitKind === 'flesh') {
+    pushBattleParticle(state, {
+      x: p.targetX,
+      y: p.targetY,
+      vx: 0,
+      vy: 0,
+      z: 8,
+      life: 0.19,
+      maxLife: 0.19,
+      size: 2,
+      endSize: 10,
+      color: '#FCA5A5',
+      kind: 'ring',
+    });
+    for (let k = 0; k < 5; k++) {
+      const spd = 34 + Math.random() * 48;
+      pushBattleParticle(state, {
+        x: p.targetX,
+        y: p.targetY,
+        vx: nx * spd + (Math.random() - 0.5) * 42,
+        vy: ny * spd + (Math.random() - 0.5) * 42,
+        z: 9 + Math.random() * 3,
+        vz: 26 + Math.random() * 36,
+        gravity: 245,
+        drag: 1.5,
+        life: 0.34,
+        maxLife: 0.34,
+        size: k % 2 === 0 ? 2.5 : 1.9,
+        endSize: 1.0,
+        color: k % 3 === 0 ? '#991B1B' : '#DC2626',
+        kind: 'blood',
+      });
+    }
+    for (let k = 0; k < 2; k++) {
+      pushBattleParticle(state, {
+        x: p.targetX,
+        y: p.targetY,
+        vx: nx * 22 + (Math.random() - 0.5) * 40,
+        vy: ny * 22 + (Math.random() - 0.5) * 40,
+        z: 10,
+        vz: 38 + Math.random() * 22,
+        gravity: 220,
+        life: 0.34,
+        maxLife: 0.34,
+        size: 2.4,
+        color: k === 0 ? '#E6C999' : '#DC2626',
+        kind: 'splinter',
+        angle: ang + (Math.random() - 0.5) * 0.8,
+        spin: (Math.random() - 0.5) * 15,
+      });
+    }
+  } else {
+    pushBattleParticle(state, {
+      x: p.targetX,
+      y: p.targetY,
+      vx: 0,
+      vy: 0,
+      z: 0.5,
+      life: 0.22,
+      maxLife: 0.22,
+      size: 1.8,
+      endSize: 9.0,
+      color: '#D6C3A5',
+      kind: 'ring',
+    });
+    for (let k = 0; k < 4; k++) {
+      const puffAng = (Math.PI * 2 * k) / 4 + Math.random() * 0.7;
+      const spd = 18 + Math.random() * 24;
+      pushBattleParticle(state, {
+        x: p.targetX,
+        y: p.targetY,
+        vx: Math.cos(puffAng) * spd,
+        vy: Math.sin(puffAng) * spd,
+        z: 1,
+        vz: 16 + Math.random() * 14,
+        gravity: 38,
+        drag: 3.0,
+        life: 0.42,
+        maxLife: 0.42,
+        size: 2.2,
+        endSize: 5.4,
+        color: k % 2 === 0 ? '#C7B089' : '#A89068',
+        kind: 'dust',
+      });
+    }
+    pushBattleParticle(
+      state,
+      {
+        x: p.targetX,
+        y: p.targetY,
+        vx: 0,
+        vy: 0,
+        z: 0,
+        life: 1.35,
+        maxLife: 1.35,
+        size: 5.5,
+        color: '#E6C999',
+        kind: 'arrow_shard',
+        angle: ang,
+      },
+      false
+    );
+  }
 }
 
 export function canAfford(resources: Resources, cost: Partial<Resources>): boolean {
@@ -125,16 +457,16 @@ export function spawnPlayerUnit(
     spawnY = 462;
     state = 'garrison';
   } else if (soldierType === 'spearman') {
-    spawnX = 460 + (indexOffset % 4) * 26;
-    spawnY = 442;
+    spawnX = 472 + (indexOffset % 3) * 24;
+    spawnY = 450 + Math.floor(indexOffset / 3) * 5;
     state = 'garrison';
   } else if (soldierType === 'cavalry') {
-    spawnX = 415 + (indexOffset % 3) * 35;
-    spawnY = 375;
+    spawnX = 472 + (indexOffset % 3) * 24;
+    spawnY = 408;
     state = 'patrol';
   } else if (soldierType === 'engineer') {
-    spawnX = 535 + (indexOffset % 3) * 24;
-    spawnY = 405;
+    spawnX = 478 + (indexOffset % 3) * 20;
+    spawnY = 428;
     state = 'repair';
   }
 
@@ -168,12 +500,28 @@ export function spawnPlayerUnit(
   };
 }
 
+export function ensureWorldState(state: GameState): void {
+  const world = newWorld(state.seed || 104729);
+  state.seed = world.seed;
+  if (!state.worldSummary || state.worldSummary.seed !== world.seed) {
+    state.worldSummary = createWorldSummary(world);
+  }
+  const needsCoords = state.kingdoms.some(
+    (k) => typeof k.worldCol !== 'number' || typeof k.worldRow !== 'number'
+  );
+  if (needsCoords) {
+    state.kingdoms = assignWorldCastlesToKingdoms(world, state.kingdoms);
+  }
+}
+
 export function createInitialGameState(
   difficulty: DifficultyLevel = 'normal',
   seed = 104729
 ): GameState {
+  const world = newWorld(seed);
+  const worldSummary = createWorldSummary(world);
   const structures = createInitialStructures();
-  const kingdoms = createInitialKingdoms();
+  const kingdoms = assignWorldCastlesToKingdoms(world, createInitialKingdoms());
   if (difficulty === 'hard') {
     kingdoms.forEach((k) => {
       k.raidTimer = Math.round(k.raidTimer * 0.72);
@@ -198,7 +546,7 @@ export function createInitialGameState(
 
   const initialState: GameState = {
     phase: 'TITLE',
-    seed,
+    seed: world.seed,
     difficulty,
     activeView: 'CASTLE',
     day: 1,
@@ -230,7 +578,7 @@ export function createInitialGameState(
         id: uid('log'),
         day: 1,
         category: 'ai_steward',
-        text: 'توليت قيادة قلعة الصمود. توزيع البداية يحقق +6 غذاء و+3 ذهب يومياً.',
+        text: `توليت قيادة قلعة الصمود في عالم #${world.seed} (${worldSummary.luckGrade} · ثروة ${worldSummary.wealthScore}) مع 44 من الرعية.`,
       },
     ],
     screenShake: 0,
@@ -241,10 +589,390 @@ export function createInitialGameState(
     facilityBuffers: initialLogistics.facilityBuffers,
     logisticsCarriers: initialLogistics.logisticsCarriers,
     logisticsDeliveriesCount: initialLogistics.logisticsDeliveriesCount,
+    workshopInventory: initialLogistics.workshopInventory,
+    civilians: createInitialCivilians(),
+    corpses: [],
+    destructionDebris: [],
+    civilianCasualties: 0,
+    evacuationOrdered: false,
+    gateEmergencyMode: 'auto',
+    civilianPopulation: GAME_BALANCE.startingPopulation,
+    maxPopulation: GAME_BALANCE.basePopulationCap + GAME_BALANCE.populationCapPerKeepLevel,
+    royalFamily: createInitialRoyalFamily(),
+    citizenFamilies: createInitialCitizenFamilies(
+      GAME_BALANCE.startingPopulation,
+      GAME_BALANCE.demographics.startingBuiltHouses
+    ),
+    builtHouses: GAME_BALANCE.demographics.startingBuiltHouses,
+    maxHouses: GAME_BALANCE.demographics.maxHouses,
+    populationGrowthAccum: 0,
+    populationDeathAccum: 0,
+    totalBirths: 0,
+    totalDeaths: 0,
+    lastDayBirths: 0,
+    lastDayDeaths: 0,
+    worldSummary,
   };
 
   initialState.ratesPerMin = computeRatesPerMin(initialState);
   return initialState;
+}
+
+export function createInitialCivilians(): CivilianEntity[] {
+  const defs: Array<{
+    id: string;
+    role: CivilianEntity['role'];
+    label: string;
+    gx: number;
+    gy: number;
+    facilityId?: string;
+    outsideWalls: boolean;
+    tunic: string;
+    hat: string;
+    headgear: CivilianEntity['headgear'];
+    tool?: CivilianEntity['tool'];
+    cargo?: CivilianEntity['cargo'];
+    seed: number;
+  }> = [
+    {
+      id: 'civ_farm_1',
+      role: 'farmer',
+      label: 'مزارع القمح',
+      gx: 36.6,
+      gy: 19.6,
+      facilityId: 'farm_1',
+      outsideWalls: true,
+      tunic: '#65A30D',
+      hat: '#EAB308',
+      headgear: 'straw_hat',
+      tool: 'scythe',
+      seed: 1,
+    },
+    {
+      id: 'civ_farm_2',
+      role: 'farmer',
+      label: 'حصّاد الحقل',
+      gx: 36.8,
+      gy: 20.5,
+      facilityId: 'farm_1',
+      outsideWalls: true,
+      tunic: '#CA8A04',
+      hat: '#EAB308',
+      headgear: 'straw_hat',
+      tool: 'scythe',
+      seed: 2,
+    },
+    {
+      id: 'civ_farm_3',
+      role: 'farmer',
+      label: 'فلاح المخازن',
+      gx: 37.4,
+      gy: 21.8,
+      facilityId: 'farm_1',
+      outsideWalls: true,
+      tunic: '#65A30D',
+      hat: '#EAB308',
+      headgear: 'straw_hat',
+      tool: 'scythe',
+      seed: 3,
+    },
+    {
+      id: 'civ_quarry_1',
+      role: 'miner',
+      label: 'قاطع الحجارة',
+      gx: 23.5,
+      gy: 12.2,
+      facilityId: 'quarry_1',
+      outsideWalls: true,
+      tunic: '#2563EB',
+      hat: '#EDE6D8',
+      headgear: 'cap',
+      tool: 'pickaxe',
+      seed: 4,
+    },
+    {
+      id: 'civ_quarry_2',
+      role: 'miner',
+      label: 'عامل المحجر',
+      gx: 25.2,
+      gy: 12.4,
+      facilityId: 'quarry_1',
+      outsideWalls: true,
+      tunic: '#1D4ED8',
+      hat: '#CBD5E1',
+      headgear: 'cap',
+      tool: 'pickaxe',
+      seed: 5,
+    },
+    {
+      id: 'civ_lumber_1',
+      role: 'lumberjack',
+      label: 'حطاب الغابة',
+      gx: 12.3,
+      gy: 24.3,
+      facilityId: 'lumber_1',
+      outsideWalls: true,
+      tunic: '#4D7C0F',
+      hat: '#78350F',
+      headgear: 'cap',
+      tool: 'axe',
+      seed: 6,
+    },
+    {
+      id: 'civ_lumber_2',
+      role: 'lumberjack',
+      label: 'نشار الأخشاب',
+      gx: 12.5,
+      gy: 25.4,
+      facilityId: 'lumber_1',
+      outsideWalls: true,
+      tunic: '#3F6212',
+      hat: '#78350F',
+      headgear: 'straw_hat',
+      tool: 'axe',
+      seed: 7,
+    },
+    {
+      id: 'civ_market_1',
+      role: 'merchant',
+      label: 'تاجر القوافل',
+      gx: 23.6,
+      gy: 36.4,
+      facilityId: 'market_1',
+      outsideWalls: true,
+      tunic: '#B45309',
+      hat: '#FEF3C7',
+      headgear: 'turban',
+      cargo: 'basket',
+      seed: 8,
+    },
+    {
+      id: 'civ_market_2',
+      role: 'merchant',
+      label: 'بائع السوق',
+      gx: 24.8,
+      gy: 36.2,
+      facilityId: 'market_1',
+      outsideWalls: true,
+      tunic: '#9A3412',
+      hat: '#FDE68A',
+      headgear: 'turban',
+      cargo: 'basket',
+      seed: 9,
+    },
+    {
+      id: 'civ_smith_1',
+      role: 'smith',
+      label: 'كبير الحدادين',
+      gx: 20.2,
+      gy: 26.8,
+      facilityId: 'forge_1',
+      outsideWalls: false,
+      tunic: '#475569',
+      hat: '#1E293B',
+      headgear: 'cap',
+      tool: 'hammer',
+      seed: 10,
+    },
+    {
+      id: 'civ_smith_2',
+      role: 'smith',
+      label: 'صانع الأدوات',
+      gx: 19.4,
+      gy: 28.2,
+      facilityId: 'forge_1',
+      outsideWalls: false,
+      tunic: '#57534E',
+      hat: '#78350F',
+      headgear: 'cap',
+      seed: 11,
+    },
+    {
+      id: 'civ_courtyard_1',
+      role: 'villager',
+      label: 'ساقي البئر',
+      gx: 26.75,
+      gy: 26.25,
+      outsideWalls: false,
+      tunic: '#0F766E',
+      hat: '#F5EFE6',
+      headgear: 'turban',
+      cargo: 'water_jar',
+      seed: 12,
+    },
+    {
+      id: 'civ_courtyard_2',
+      role: 'villager',
+      label: 'ساكن الساحة',
+      gx: 22.6,
+      gy: 26.4,
+      outsideWalls: false,
+      tunic: '#6D28D9',
+      hat: '#F3EAD8',
+      headgear: 'turban',
+      cargo: 'basket',
+      seed: 13,
+    },
+    {
+      id: 'civ_courtyard_3',
+      role: 'villager',
+      label: 'عابر البوابة',
+      gx: 28.5,
+      gy: 25.3,
+      outsideWalls: false,
+      tunic: '#1E40AF',
+      hat: '#F5EFE6',
+      headgear: 'cap',
+      seed: 14,
+    },
+  ];
+
+  return defs.map((d) => ({
+    id: d.id,
+    role: d.role,
+    label: d.label,
+    gx: d.gx,
+    gy: d.gy,
+    homeGx: d.gx,
+    homeGy: d.gy,
+    vx: 0,
+    vy: 0,
+    hp: 40,
+    maxHp: 40,
+    state: 'working',
+    facilityId: d.facilityId,
+    outsideWalls: d.outsideWalls,
+    tunic: d.tunic,
+    hat: d.hat,
+    headgear: d.headgear,
+    tool: d.tool,
+    cargo: d.cargo,
+    hitFlash: 0,
+    panicSeed: d.seed,
+  }));
+}
+
+export function ensurePopulationState(state: GameState): void {
+  ensureLogisticsState(state);
+  const keep = state.structures.find((s) => s.id === 'keep_main');
+  const keepLevel = keep && keep.built ? Math.max(1, keep.level) : 1;
+  state.maxPopulation =
+    GAME_BALANCE.basePopulationCap + keepLevel * GAME_BALANCE.populationCapPerKeepLevel;
+  if (typeof state.civilianPopulation !== 'number') {
+    const assigned = state.structures.reduce((sum, s) => sum + (s.workersAssigned ?? 0), 0);
+    state.civilianPopulation = Math.max(GAME_BALANCE.startingPopulation, assigned);
+  }
+  ensureDemographicsState(state);
+}
+
+export function ensureSiegeCivilianState(state: GameState): void {
+  ensurePopulationState(state);
+  if (!Array.isArray(state.civilians)) {
+    state.civilians = createInitialCivilians();
+  }
+  if (!Array.isArray(state.corpses)) {
+    state.corpses = [];
+  }
+  if (!Array.isArray(state.destructionDebris)) {
+    state.destructionDebris = [];
+  }
+  if (typeof state.civilianCasualties !== 'number') {
+    state.civilianCasualties = 0;
+  }
+  if (typeof state.evacuationOrdered !== 'boolean') {
+    state.evacuationOrdered = false;
+  }
+  if (!state.gateEmergencyMode) {
+    state.gateEmergencyMode = 'auto';
+  }
+}
+
+export function isGateOpenForEvacuation(state: GameState): boolean {
+  ensureSiegeCivilianState(state);
+  const gate = state.structures.find((s) => s.id === 'gate_south');
+  if (!gate || gate.hp <= 0) return true;
+
+  if (state.gateEmergencyMode === 'sealed') return false;
+  if (state.gateEmergencyMode === 'open_for_evac') return true;
+
+  const enemies = state.units.filter((u) => u.faction === 'enemy' && u.hp > 0);
+  if (enemies.length === 0 && !state.evacuationOrdered) return true;
+
+  const enemyAtGate = enemies.some((e) => simPointToIsoGrid(e.x, e.y).gx <= CITADEL_RING.gateX + 2.0);
+  if (enemyAtGate) return false;
+
+  const outsideFleeing = state.civilians.some(
+    (c) => (c.state === 'fleeing' || c.state === 'working') && c.gx >= CITADEL_RING.gateX - 0.2
+  );
+  return outsideFleeing || state.evacuationOrdered;
+}
+
+export interface CivilianEvacuationSummary {
+  totalAlive: number;
+  shelteredCount: number;
+  fleeingCount: number;
+  outsideAtRiskCount: number;
+  casualtiesCount: number;
+  gateOpen: boolean;
+  evacuationActive: boolean;
+  gateMode: GateEmergencyMode;
+}
+
+export function getCivilianEvacuationSummary(state: GameState): CivilianEvacuationSummary {
+  ensureSiegeCivilianState(state);
+  const alive = state.civilians.filter((c) => c.state !== 'dead');
+  const shelteredCount = alive.filter((c) => c.state === 'sheltered').length;
+  const fleeingCount = alive.filter((c) => c.state === 'fleeing').length;
+  const outsideAtRiskCount = alive.filter(
+    (c) => (c.state === 'fleeing' || c.state === 'working') && c.gx >= CITADEL_RING.gateX - 0.2
+  ).length;
+  const hasEnemies = state.units.some((u) => u.faction === 'enemy' && u.hp > 0);
+  return {
+    totalAlive: alive.length,
+    shelteredCount,
+    fleeingCount,
+    outsideAtRiskCount,
+    casualtiesCount: state.civilianCasualties,
+    gateOpen: isGateOpenForEvacuation(state),
+    evacuationActive: hasEnemies || state.evacuationOrdered,
+    gateMode: state.gateEmergencyMode,
+  };
+}
+
+export function orderCivilianEvacuation(state: GameState): void {
+  ensureSiegeCivilianState(state);
+  state.evacuationOrdered = true;
+  for (const c of state.civilians) {
+    if (c.state === 'working') {
+      c.state = 'fleeing';
+    }
+  }
+  soundEngine.playEvacuationHorn();
+  addChronicle(
+    state,
+    'combat',
+    'أُعلن نفير الإخلاء! جميع السكان والعمال يهرعون نحو بوابة القلعة للاحتماء بالقصبة.'
+  );
+}
+
+export function cancelCivilianEvacuation(state: GameState): void {
+  ensureSiegeCivilianState(state);
+  if (state.units.some((u) => u.faction === 'enemy' && u.hp > 0)) return;
+  state.evacuationOrdered = false;
+  for (const c of state.civilians) {
+    if (c.state === 'fleeing' || c.state === 'sheltered') {
+      if (c.state === 'sheltered') {
+        c.gx = 25.8;
+        c.gy = 24.55;
+      }
+      c.state = 'working';
+    }
+  }
+  addChronicle(
+    state,
+    'economy',
+    'أُلغي نفير الإخلاء وعاد السكان والعمال إلى مواقع عملهم.'
+  );
 }
 
 export function addChronicle(
@@ -278,15 +1006,153 @@ export function extractFacilityStates(structures: CastleStructure[]): FacilityWo
     }));
 }
 
+export interface RecruitmentSummary {
+  totalCitizens: number;
+  maxPopulation: number;
+  assignedWorkers: number;
+  availableRecruits: number;
+  forgedWeapons: number;
+  craftedTools: number;
+  barracksReady: boolean;
+  totalQueued: number;
+}
+
+export function getRecruitmentSummary(state: GameState): RecruitmentSummary {
+  ensurePopulationState(state);
+  const assignedWorkers = state.structures.reduce(
+    (sum, s) => sum + (s.workersAssigned ?? 0),
+    0
+  );
+  const totalCitizens = state.civilianPopulation ?? GAME_BALANCE.startingPopulation;
+  const maxPopulation =
+    state.maxPopulation ??
+    GAME_BALANCE.basePopulationCap + GAME_BALANCE.populationCapPerKeepLevel;
+  const barracks = state.structures.find((s) => s.type === 'barracks');
+  const barracksReady = Boolean(barracks && barracks.built && barracks.hp > 0);
+  const inv = state.workshopInventory!;
+
+  return {
+    totalCitizens,
+    maxPopulation,
+    assignedWorkers,
+    availableRecruits: Math.max(0, totalCitizens - assignedWorkers),
+    forgedWeapons: Math.floor(inv.forgedWeapons),
+    craftedTools: Math.floor(inv.craftedTools),
+    barracksReady,
+    totalQueued: state.trainingQueue.length,
+  };
+}
+
+export interface RecruitmentEligibility {
+  ok: boolean;
+  reasons: string[];
+  missing: {
+    barracks: boolean;
+    population: number;
+    weapons: number;
+    tools: number;
+    gold: number;
+    wood: number;
+    iron: number;
+    food: number;
+  };
+}
+
+export function getEffectiveSoldierCost(
+  state: GameState,
+  soldierType: SoldierType
+): Partial<Resources> {
+  const base = SOLDIER_SPECS[soldierType].cost;
+  const discount = state.worldSummary?.modifiers.cavalryGoldDiscount ?? 0;
+  if (soldierType !== 'cavalry' || discount <= 0 || !base.gold) {
+    return base;
+  }
+  return {
+    ...base,
+    gold: Math.max(10, Math.round(base.gold * (1 - discount))),
+  };
+}
+
+export function checkRecruitmentEligibility(
+  state: GameState,
+  soldierType: SoldierType
+): RecruitmentEligibility {
+  const summary = getRecruitmentSummary(state);
+  const spec = SOLDIER_SPECS[soldierType];
+  const effectiveCost = getEffectiveSoldierCost(state, soldierType);
+
+  const missing = {
+    barracks: !summary.barracksReady,
+    population: Math.max(0, spec.populationCost - summary.availableRecruits),
+    weapons: Math.max(0, spec.weaponsRequired - summary.forgedWeapons),
+    tools: Math.max(0, spec.toolsRequired - summary.craftedTools),
+    gold: Math.max(0, Math.ceil((effectiveCost.gold ?? 0) - state.resources.gold)),
+    wood: Math.max(0, Math.ceil((effectiveCost.wood ?? 0) - state.resources.wood)),
+    iron: Math.max(0, Math.ceil((effectiveCost.iron ?? 0) - state.resources.iron)),
+    food: Math.max(0, Math.ceil((effectiveCost.food ?? 0) - state.resources.food)),
+  };
+
+  const reasons: string[] = [];
+  if (missing.barracks) reasons.push('ثكنات الجند غير جاهزة أو مدمرة');
+  if (missing.population > 0) reasons.push(`يلزم ${spec.populationCost} من السكان المتاحين للتجنيد`);
+  if (missing.weapons > 0) reasons.push(`نقص أسلحة بالمخزن (مطلوب ${spec.weaponsRequired} من المسبك)`);
+  if (missing.tools > 0) reasons.push(`نقص أدوات هندسية بمخزن الأدوات (مطلوب ${spec.toolsRequired})`);
+  if (missing.gold > 0) reasons.push(`نقص ذهب (${effectiveCost.gold})`);
+  if (missing.wood > 0) reasons.push(`نقص خشب (${effectiveCost.wood})`);
+  if (missing.iron > 0) reasons.push(`نقص حديد (${effectiveCost.iron})`);
+  if (missing.food > 0) reasons.push(`نقص مؤن (${effectiveCost.food})`);
+
+  return {
+    ok: reasons.length === 0,
+    reasons,
+    missing,
+  };
+}
+
+export function recruitSoldier(
+  state: GameState,
+  soldierType: SoldierType
+): { ok: boolean; reason?: string } {
+  const check = checkRecruitmentEligibility(state, soldierType);
+  if (!check.ok) {
+    return { ok: false, reason: check.reasons[0] };
+  }
+  const summary = getRecruitmentSummary(state);
+  const spec = SOLDIER_SPECS[soldierType];
+  const effectiveCost = getEffectiveSoldierCost(state, soldierType);
+  const inv = state.workshopInventory!;
+
+  state.resources = spendResources(state.resources, effectiveCost);
+  inv.forgedWeapons = Math.max(0, inv.forgedWeapons - spec.weaponsRequired);
+  inv.craftedTools = Math.max(0, inv.craftedTools - spec.toolsRequired);
+  state.civilianPopulation = Math.max(
+    summary.assignedWorkers,
+    summary.totalCitizens - spec.populationCost
+  );
+  ensureDemographicsState(state);
+
+  state.trainingQueue.push({
+    id: uid('train'),
+    soldierType,
+    remainingSec: spec.trainTimeSec,
+    totalSec: spec.trainTimeSec,
+  });
+  state.ratesPerMin = computeRatesPerMin(state);
+  return { ok: true };
+}
+
 export function computeRatesPerMin(state: GameState): Resources {
+  ensurePopulationState(state);
+  ensureWorldState(state);
   const facilities = extractFacilityStates(state.structures);
   const soldierCounts = computeSoldierCounts(state.units);
   const breakdown = computeDailyEconomyBreakdown(
     facilities,
     soldierCounts,
     state.resources.wood,
-    GAME_BALANCE.totalWorkers,
-    state.kingdoms
+    state.civilianPopulation ?? GAME_BALANCE.startingPopulation,
+    state.kingdoms,
+    state.worldSummary?.modifiers
   );
   return breakdown.netPerDay;
 }
@@ -314,6 +1180,19 @@ function spawnSiegeWave(state: GameState, kingdom: Kingdom, strength: number) {
     let speed = 44;
     let range = 28;
     let attackInterval = 1.1;
+    let spawnX = 500 + laneOffset;
+    let actualSpawnY = spawnY;
+
+    // Place agile flanking raiders on outer farm & bazaar trails to pressure stragglers
+    if (i === 0) {
+      spawnX = 330;
+      actualSpawnY = 600;
+      speed = 50;
+    } else if (i === 3) {
+      spawnX = 670;
+      actualSpawnY = 625;
+      speed = 50;
+    }
 
     if (roll === 2) {
       enemyClass = 'battering_ram';
@@ -342,8 +1221,8 @@ function spawnSiegeWave(state: GameState, kingdom: Kingdom, strength: number) {
       id: uid('enemy'),
       faction: 'enemy',
       unitClass: enemyClass,
-      x: 500 + laneOffset,
-      y: spawnY,
+      x: spawnX,
+      y: actualSpawnY,
       vx: 0,
       vy: 0,
       hp,
@@ -363,11 +1242,17 @@ function spawnSiegeWave(state: GameState, kingdom: Kingdom, strength: number) {
 
   state.units.push(...newEnemies);
   state.screenShake = Math.max(state.screenShake, 7);
+  ensureSiegeCivilianState(state);
+  state.evacuationOrdered = true;
+  for (const c of state.civilians) {
+    if (c.state === 'working') c.state = 'fleeing';
+  }
   soundEngine.playAlarm();
+  soundEngine.playEvacuationHorn();
   addChronicle(
     state,
     'combat',
-    `بدأت قوات ${kingdom.name} حصار الأسوار الجنوبية بقوة ${newEnemies.length} مقاتلاً وآلات دك!`
+    `بدأت قوات ${kingdom.name} حصار القلعة (${newEnemies.length} مقاتلاً)! يهرع السكان للدخول قبل أن تفتك بهم السيوف!`
   );
 }
 
@@ -410,7 +1295,31 @@ function runAIQuartermaster(state: GameState) {
     }
   }
 
-  // 3. Auto-train soldiers if queue has room and food economy supports it
+  const forge = state.structures.find((s) => s.type === 'forge' && s.built);
+  const recSummary = getRecruitmentSummary(state);
+  const hasLocalIron = (state.worldSummary?.modifiers.iron ?? 1) > 0;
+  const canOperateForge = hasLocalIron || state.resources.iron >= 1;
+  if (
+    forge &&
+    forge.hp > 0 &&
+    forge.workersAssigned === 0 &&
+    canOperateForge &&
+    (recSummary.forgedWeapons < 3 || recSummary.craftedTools < 2) &&
+    state.resources.wood >= 20
+  ) {
+    if (recSummary.availableRecruits >= 1) {
+      forge.workersAssigned += 1;
+      addChronicle(state, 'ai_steward', 'المستشار الذكي: وجّه عاملاً إلى المسبك لتأمين أسلحة التجنيد.');
+      return;
+    } else if (quarry && quarry.workersAssigned > 1) {
+      quarry.workersAssigned -= 1;
+      forge.workersAssigned += 1;
+      addChronicle(state, 'ai_steward', 'المستشار الذكي: حوّل عاملاً من المحجر إلى المسبك لصنع الأسلحة.');
+      return;
+    }
+  }
+
+  // 3. Auto-train soldiers ONLY when weapons, tools, available citizens & food economy allow
   const canSustainMoreTroops = state.ratesPerMin.food > 2 && state.resources.food > 70;
   if (state.trainingQueue.length < 2 && canSustainMoreTroops) {
     let targetType: SoldierType | null = null;
@@ -430,19 +1339,12 @@ function runAIQuartermaster(state: GameState) {
     }
 
     if (targetType) {
-      const cost = SOLDIER_SPECS[targetType].cost;
-      if (canAfford(state.resources, cost)) {
-        state.resources = spendResources(state.resources, cost);
-        state.trainingQueue.push({
-          id: uid('train'),
-          soldierType: targetType,
-          remainingSec: SOLDIER_SPECS[targetType].trainTimeSec,
-          totalSec: SOLDIER_SPECS[targetType].trainTimeSec,
-        });
+      const res = recruitSoldier(state, targetType);
+      if (res.ok) {
         addChronicle(
           state,
           'ai_steward',
-          `المستشار الذكي: أدرج تدريب (${SOLDIER_SPECS[targetType].name}) في الثكنات.`
+          `المستشار الذكي: جنّد (${SOLDIER_SPECS[targetType].name}) باستخدام السلاح والمال والسكان المتاحين.`
         );
         return;
       }
@@ -479,6 +1381,7 @@ function runAIQuartermaster(state: GameState) {
 export function stepGameSimulation(state: GameState, rawDt: number): void {
   if (state.phase !== 'PLAYING') return;
   const dt = Math.min(rawDt, 0.05);
+  ensureSiegeCivilianState(state);
 
   if (state.screenShake > 0) {
     state.screenShake = Math.max(0, state.screenShake - dt * 18);
@@ -495,6 +1398,19 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
     state.dayProgress -= 1;
     state.day += 1;
     state.score += 45;
+
+    // Peaceful day settlement: replenish 1 lost civilian slot and step daily birth/mortality equations
+    const noActiveSiege = !state.units.some((u) => u.faction === 'enemy' && u.hp > 0);
+    if (noActiveSiege && state.morale >= 60) {
+      const fallen = state.civilians.find((c) => c.state === 'dead');
+      if (fallen) {
+        fallen.hp = fallen.maxHp;
+        fallen.gx = CITADEL_RING.gateX + 0.5;
+        fallen.gy = 25.0;
+        fallen.state = 'working';
+      }
+    }
+    stepDailyDemographics(state, (cat, txt) => addChronicle(state, cat, txt));
 
     // Collect daily tribute from all occupied castles
     const occupiedCastles = state.kingdoms.filter((k) => k.occupied);
@@ -514,14 +1430,16 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
   }
 
   // Stage 1 Economy & Morale Tick
+  ensureWorldState(state);
   const facilities = extractFacilityStates(state.structures);
   const soldierCounts = computeSoldierCounts(state.units);
   state.ratesPerMin = computeDailyEconomyBreakdown(
     facilities,
     soldierCounts,
     state.resources.wood,
-    GAME_BALANCE.totalWorkers,
-    state.kingdoms
+    state.civilianPopulation ?? GAME_BALANCE.startingPopulation,
+    state.kingdoms,
+    state.worldSummary?.modifiers
   ).netPerDay;
 
   const ecoResult = stepEconomyAndMorale(
@@ -530,7 +1448,11 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
     facilities,
     soldierCounts,
     dt,
-    { includeProduction: false }
+    {
+      includeProduction: false,
+      totalWorkers: state.civilianPopulation ?? GAME_BALANCE.startingPopulation,
+      worldModifiers: state.worldSummary?.modifiers,
+    }
   );
   state.resources = ecoResult.resources;
   state.morale = ecoResult.morale;
@@ -704,16 +1626,35 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
           t.hp -= dmg;
           t.hitFlash = 0.2;
         }
+        pushBattleParticle(state, {
+          x: 500,
+          y: 495,
+          vx: 0,
+          vy: 0,
+          z: 2,
+          life: 0.35,
+          maxLife: 0.35,
+          size: 8,
+          endSize: 42,
+          color: '#F97316',
+          kind: 'ring',
+        });
         for (let p = 0; p < 14; p++) {
-          state.particles.push({
+          pushBattleParticle(state, {
             x: 500 + (Math.random() - 0.5) * 56,
             y: 495 + (Math.random() - 0.5) * 20,
             vx: (Math.random() - 0.5) * 70,
-            vy: 20 + Math.random() * 55,
+            vy: 15 + Math.random() * 45,
+            z: 8,
+            vz: 35 + Math.random() * 40,
+            gravity: 160,
+            drag: 1.5,
             life: 0.55,
             maxLife: 0.55,
-            size: 4 + Math.random() * 4,
+            size: 3.2 + Math.random() * 2.5,
+            endSize: 1.2,
             color: p % 2 === 0 ? '#F97316' : '#FACC15',
+            kind: 'ember',
           });
         }
         state.floatingTexts.push({
@@ -767,6 +1708,15 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
           damage: dmg,
           splashRadius: 0,
         });
+        emitArrowLaunchParticles(
+          state,
+          s.x,
+          s.y - 12,
+          closestEnemy.x,
+          closestEnemy.y,
+          'player',
+          26
+        );
         soundEngine.playArrow();
       } else if (s.type === 'mangonel') {
         const dmg =
@@ -793,6 +1743,145 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
     }
   }
 
+  // Update Civilians Evacuation / Peacetime Work BEFORE enemy targeting
+  const raidImminent = state.expeditions.some(
+    (e) => e.kind === 'enemy_raid' && (1 - e.progress) * e.durationSec <= 4.5
+  );
+  if ((hadEnemiesBefore || raidImminent) && !state.evacuationOrdered) {
+    state.evacuationOrdered = true;
+    for (const c of state.civilians) {
+      if (c.state === 'working') c.state = 'fleeing';
+    }
+    soundEngine.playEvacuationHorn();
+  }
+
+  const gateOpenForEvac = isGateOpenForEvacuation(state);
+  const shouldShelterCivilians = hadEnemiesBefore || raidImminent || state.evacuationOrdered;
+  const KEEP_DOOR_GX = 25.65;
+  const KEEP_DOOR_GY = 24.55;
+  const OUTER_GATE_GX = CITADEL_RING.gateX + 1.2;
+  const OUTER_GATE_GY = 25.0;
+  const INNER_GATE_GX = CITADEL_RING.gateX - 0.55;
+  const INNER_GATE_GY = 25.0;
+
+  for (const c of state.civilians) {
+    c.hitFlash = Math.max(0, c.hitFlash - dt);
+    if (c.state === 'dead') continue;
+
+    if (shouldShelterCivilians) {
+      if (c.state === 'working') c.state = 'fleeing';
+      if (c.state !== 'fleeing') continue;
+
+      const inside = isInsideCitadelWalls(c.gx, c.gy);
+      let tx = KEEP_DOOR_GX;
+      let ty = KEEP_DOOR_GY;
+
+      if (inside) {
+        if (Math.hypot(KEEP_DOOR_GX - c.gx, KEEP_DOOR_GY - c.gy) <= 0.55) {
+          c.state = 'sheltered';
+          c.vx = 0;
+          c.vy = 0;
+          continue;
+        }
+      } else {
+        // Route safely around the expanded 14..34 castle wall ring to the East Gate
+        const ringMaxPad = CITADEL_RING.gateX + 0.8;
+        const cornerOuter = CITADEL_RING.maxX + 1.4;
+        if (c.gx < ringMaxPad && c.gy < CITADEL_RING.minY + 0.4) {
+          tx = cornerOuter;
+          ty = CITADEL_RING.minY - 0.4;
+        } else if (c.gx < CITADEL_RING.minX + 0.2) {
+          tx = CITADEL_RING.minX - 0.8;
+          ty = cornerOuter;
+        } else if (c.gx < ringMaxPad && c.gy > CITADEL_RING.maxY + 0.2) {
+          tx = cornerOuter;
+          ty = cornerOuter;
+        } else if (c.gx > CITADEL_RING.gateX + 1.55 || Math.abs(c.gy - OUTER_GATE_GY) > 0.7) {
+          tx = OUTER_GATE_GX;
+          ty = OUTER_GATE_GY;
+        } else if (gateOpenForEvac) {
+          tx = INNER_GATE_GX;
+          ty = INNER_GATE_GY;
+        } else {
+          // Gate is shut while enemies close in: panicked villagers crowd outside the barred gate
+          const stallGy = 24.75 + (c.panicSeed % 3) * 0.25;
+          const stallGx = CITADEL_RING.gateX + 1.12;
+          const sdx = stallGx - c.gx;
+          const sdy = stallGy - c.gy;
+          const sd = Math.hypot(sdx, sdy);
+          if (sd > 0.14) {
+            c.vx = (sdx / sd) * 2.5;
+            c.vy = (sdy / sd) * 2.5;
+            c.gx += c.vx * dt;
+            c.gy += c.vy * dt;
+          } else {
+            c.vx = 0;
+            c.vy = 0;
+          }
+          continue;
+        }
+      }
+
+      const dx = tx - c.gx;
+      const dy = ty - c.gy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 0.04) {
+        const sprintSpeed = 3.9;
+        c.vx = (dx / dist) * sprintSpeed;
+        c.vy = (dy / dist) * sprintSpeed;
+        c.gx += c.vx * dt;
+        c.gy += c.vy * dt;
+      }
+    } else {
+      // Peacetime: leave Keep shelter and walk back to station
+      if (c.state === 'sheltered') {
+        c.gx = KEEP_DOOR_GX + 0.15;
+        c.gy = KEEP_DOOR_GY;
+        c.state = 'working';
+      }
+      if (c.state === 'fleeing') {
+        c.state = 'working';
+      }
+      const distHome = Math.hypot(c.homeGx - c.gx, c.homeGy - c.gy);
+      if (distHome > 0.14) {
+        let tx = c.homeGx;
+        let ty = c.homeGy;
+        const currentlyInside = isInsideCitadelWalls(c.gx, c.gy);
+        const ringMaxPad = CITADEL_RING.gateX + 0.8;
+        const cornerOuter = CITADEL_RING.maxX + 1.4;
+        if (c.outsideWalls && currentlyInside) {
+          tx = CITADEL_RING.gateX + 1.3;
+          ty = 25.0;
+        } else if (c.outsideWalls && !currentlyInside) {
+          if (c.homeGx < ringMaxPad && c.homeGy < CITADEL_RING.minY + 0.4 && c.gy > CITADEL_RING.minY + 0.4) {
+            tx = cornerOuter;
+            ty = CITADEL_RING.minY - 0.4;
+          } else if (c.homeGx < CITADEL_RING.minX + 0.2 && c.gx > CITADEL_RING.minX + 0.2) {
+            tx = CITADEL_RING.minX - 0.8;
+            ty = cornerOuter;
+          } else if (c.homeGx < ringMaxPad && c.homeGy > CITADEL_RING.maxY + 0.2 && c.gy < CITADEL_RING.maxY + 0.2) {
+            tx = cornerOuter;
+            ty = cornerOuter;
+          }
+        }
+        const dx = tx - c.gx;
+        const dy = ty - c.gy;
+        const d = Math.hypot(dx, dy);
+        if (d > 0.04) {
+          c.vx = (dx / d) * 1.75;
+          c.vy = (dy / d) * 1.75;
+          c.gx += c.vx * dt;
+          c.gy += c.vy * dt;
+        }
+      } else {
+        c.gx = c.homeGx;
+        c.gy = c.homeGy;
+        c.vx = 0;
+        c.vy = 0;
+      }
+    }
+  }
+
   // Update Units (Player + Enemy)
   const gate = state.structures.find((s) => s.id === 'gate_south');
   const keep = state.structures.find((s) => s.id === 'keep_main');
@@ -802,17 +1891,110 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
   const gateBreached = !gate || gate.hp <= 0 || southWalls.some((w) => w.hp <= 0);
   const repairSpeedBonus = state.unlockedTechs.includes('reinforced_masonry') ? 1.35 : 1;
 
+  const killCivilian = (civ: (typeof state.civilians)[number], killedInside: boolean) => {
+    civ.state = 'dead';
+    civ.hp = 0;
+    civ.vx = 0;
+    civ.vy = 0;
+    state.civilianCasualties += 1;
+    state.civilianPopulation = Math.max(
+      0,
+      (state.civilianPopulation ?? GAME_BALANCE.startingPopulation) - 1
+    );
+    recordFamilyCasualty(state);
+    const totalAssignedNow = state.structures.reduce((sum, s) => sum + s.workersAssigned, 0);
+    if (totalAssignedNow > state.civilianPopulation) {
+      const targetFacility =
+        (civ.facilityId
+          ? state.structures.find((s) => s.id === civ.facilityId && s.workersAssigned > 0)
+          : undefined) ??
+        state.structures
+          .filter((s) => s.workersAssigned > 0)
+          .sort((a, b) => b.workersAssigned - a.workersAssigned)[0];
+      if (targetFacility) {
+        targetFacility.workersAssigned = Math.max(0, targetFacility.workersAssigned - 1);
+      }
+    }
+    state.morale = clamp(state.morale - 2.5, 10, 100);
+    state.screenShake = Math.max(state.screenShake, 2.8);
+    soundEngine.playDeathStrike();
+
+    state.corpses.push({
+      id: uid('corpse'),
+      gx: civ.gx,
+      gy: civ.gy,
+      kind: 'civilian',
+      tunic: civ.tunic,
+      facing: civ.panicSeed % 2 === 0 ? 1 : -1,
+      life: 24,
+      maxLife: 24,
+      bloodPoolRadius: 6.5,
+    });
+
+    const cSim = isoGridToSimPoint(civ.gx, civ.gy);
+    for (let p = 0; p < 14; p++) {
+      state.particles.push({
+        x: cSim.x + (Math.random() - 0.5) * 10,
+        y: cSim.y + (Math.random() - 0.5) * 10,
+        vx: (Math.random() - 0.5) * 95,
+        vy: (Math.random() - 0.5) * 85 - 15,
+        life: 0.55 + Math.random() * 0.25,
+        maxLife: 0.8,
+        size: p % 3 === 0 ? 4 : 2.6,
+        color: p % 3 === 0 ? '#991B1B' : p % 3 === 1 ? '#DC2626' : '#FCA5A5',
+      });
+    }
+    state.floatingTexts.push({
+      id: uid('ft'),
+      x: cSim.x,
+      y: cSim.y - 12,
+      gx: civ.gx,
+      gy: civ.gy,
+      text: `قتل ${civ.label}!`,
+      color: '#FCA5A5',
+      life: 1.5,
+    });
+    addChronicle(
+      state,
+      'combat',
+      killedInside
+        ? `اقتحم المهاجمون الساحة وقتلوا ${civ.label} قبل بلوغ القصبة!`
+        : `قتل الجنود المهاجمون ${civ.label} خارج أسوار القلعة قبل أن يتمكن من الدخول!`
+    );
+  };
+
+  // Precompute active defenders & most-damaged structure ONCE per tick (avoids O(N^2) filter/sort in unit loop)
+  const defendersList: UnitEntity[] = [];
+  for (const unit of state.units) {
+    if (unit.faction === 'player' && unit.hp > 0) {
+      defendersList.push(unit);
+    }
+  }
+  let topDamagedStructure: CastleStructure | undefined;
+  let worstDamageRatio = 1;
+  for (const st of state.structures) {
+    if (st.built && st.hp > 0 && st.hp < st.maxHp) {
+      const ratio = st.hp / st.maxHp;
+      if (ratio < worstDamageRatio) {
+        worstDamageRatio = ratio;
+        topDamagedStructure = st;
+      }
+    }
+  }
+
   for (const u of state.units) {
     if (u.hp <= 0) continue;
     u.hitFlash = Math.max(0, u.hitFlash - dt);
     u.attackCooldown = Math.max(0, u.attackCooldown - dt);
+    emitSoldierMovementParticles(state, u, dt, hadEnemiesBefore);
 
     if (u.faction === 'player') {
       // Friendly unit AI
       if (u.unitClass === 'engineer') {
-        const damagedStructure = state.structures
-          .filter((s) => s.built && s.hp > 0 && s.hp < s.maxHp)
-          .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+        const damagedStructure =
+          topDamagedStructure && topDamagedStructure.hp < topDamagedStructure.maxHp
+            ? topDamagedStructure
+            : undefined;
         if (damagedStructure) {
           const targetY = Math.min(460, damagedStructure.y - 16);
           const dx = damagedStructure.x - u.x;
@@ -875,6 +2057,7 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
             damage: u.damage * moraleFactor,
             splashRadius: 0,
           });
+          emitArrowLaunchParticles(state, u.x, u.y - 6, target.x, target.y, 'player', 24);
           soundEngine.playArrow();
         }
         continue;
@@ -913,12 +2096,30 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
             nearestEnemy.hp -= u.damage * moraleFactor * bonusVsRam;
             nearestEnemy.hitFlash = 0.14;
             soundEngine.playSwordClink();
+            for (let sp = 0; sp < 5; sp++) {
+              pushBattleParticle(state, {
+                x: (u.x + nearestEnemy.x) * 0.5,
+                y: (u.y + nearestEnemy.y) * 0.5,
+                vx: (Math.random() - 0.5) * 90,
+                vy: (Math.random() - 0.5) * 80,
+                z: 10,
+                vz: 32 + Math.random() * 34,
+                gravity: 220,
+                drag: 1.4,
+                life: 0.25,
+                maxLife: 0.25,
+                size: 2.3,
+                endSize: 0.7,
+                color: sp % 2 === 0 ? '#FEF08A' : '#DC2626',
+                kind: sp % 2 === 0 ? 'spark' : 'blood',
+              });
+            }
           }
         }
       } else {
         // Return to defensive post inside courtyard
-        const homeX = u.unitClass === 'cavalry' ? 430 : 500;
-        const homeY = u.unitClass === 'cavalry' ? 385 : 445;
+        const homeX = 500;
+        const homeY = u.unitClass === 'cavalry' ? 412 : 456;
         const dx = homeX - u.x;
         const dy = homeY - u.y;
         const d = Math.hypot(dx, dy);
@@ -933,12 +2134,14 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
         }
       }
     } else {
-      // Enemy AI: advance toward gate/walls or through breach to Keep
-      const defenders = state.units.filter((f) => f.faction === 'player' && f.hp > 0);
+      // Enemy AI: intercept fleeing/outside civilians, battle defenders, or smash & burn structures
+      const uGrid = simPointToIsoGrid(u.x, u.y);
+      const uInsideWalls = isInsideCitadelWalls(uGrid.gx, uGrid.gy);
+
       let nearestDefender: UnitEntity | null = null;
       let defenderDist = Infinity;
-      for (const f of defenders) {
-        if (f.unitClass === 'archer' && !gateBreached) continue;
+      for (const f of defendersList) {
+        if (f.hp <= 0 || (f.unitClass === 'archer' && !gateBreached)) continue;
         const d = Math.hypot(f.x - u.x, f.y - u.y);
         if (d < defenderDist) {
           defenderDist = d;
@@ -946,32 +2149,94 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
         }
       }
 
-      if (u.unitClass === 'siege_archer' && nearestDefender && defenderDist <= u.range) {
-        u.vx = 0;
-        u.vy = 0;
-        if (u.attackCooldown <= 0) {
-          u.attackCooldown = u.attackInterval;
-          state.projectiles.push({
-            id: uid('proj'),
-            kind: 'arrow',
-            faction: 'enemy',
-            startX: u.x,
-            startY: u.y - 6,
-            x: u.x,
-            y: u.y - 6,
-            targetX: nearestDefender.x,
-            targetY: nearestDefender.y,
-            progress: 0,
-            duration: Math.max(0.22, defenderDist / 420),
-            arcHeight: 24,
-            damage: u.damage,
-            splashRadius: 0,
-          });
+      // Find nearest exposed reachable civilian
+      let nearestCivilian: (typeof state.civilians)[number] | null = null;
+      let civilianDist = Infinity;
+      let civilianSim = { x: 0, y: 0 };
+      for (const c of state.civilians) {
+        if (c.state !== 'working' && c.state !== 'fleeing') continue;
+        const civInside = isInsideCitadelWalls(c.gx, c.gy);
+        const reachable = gateBreached || uInsideWalls || gateOpenForEvac || !civInside;
+        if (!reachable) continue;
+        const simPt = isoGridToSimPoint(c.gx, c.gy);
+        const d = Math.hypot(simPt.x - u.x, simPt.y - u.y);
+        if (d < civilianDist) {
+          civilianDist = d;
+          nearestCivilian = c;
+          civilianSim = simPt;
         }
-        continue;
       }
 
-      if (nearestDefender && defenderDist <= Math.max(u.range, 48) && u.unitClass !== 'battering_ram') {
+      if (u.unitClass === 'siege_archer') {
+        if (nearestDefender && defenderDist <= u.range) {
+          u.vx = 0;
+          u.vy = 0;
+          if (u.attackCooldown <= 0) {
+            u.attackCooldown = u.attackInterval;
+            state.projectiles.push({
+              id: uid('proj'),
+              kind: 'arrow',
+              faction: 'enemy',
+              startX: u.x,
+              startY: u.y - 6,
+              x: u.x,
+              y: u.y - 6,
+              targetX: nearestDefender.x,
+              targetY: nearestDefender.y,
+              progress: 0,
+              duration: Math.max(0.22, defenderDist / 420),
+              arcHeight: 24,
+              damage: u.damage,
+              splashRadius: 0,
+            });
+            emitArrowLaunchParticles(
+              state,
+              u.x,
+              u.y - 6,
+              nearestDefender.x,
+              nearestDefender.y,
+              'enemy',
+              12
+            );
+          }
+          continue;
+        } else if (nearestCivilian && civilianDist <= u.range) {
+          u.vx = 0;
+          u.vy = 0;
+          if (u.attackCooldown <= 0) {
+            u.attackCooldown = u.attackInterval;
+            state.projectiles.push({
+              id: uid('proj'),
+              kind: 'arrow',
+              faction: 'enemy',
+              startX: u.x,
+              startY: u.y - 6,
+              x: u.x,
+              y: u.y - 6,
+              targetX: civilianSim.x,
+              targetY: civilianSim.y,
+              progress: 0,
+              duration: Math.max(0.22, civilianDist / 420),
+              arcHeight: 22,
+              damage: u.damage,
+              splashRadius: 0,
+            });
+            emitArrowLaunchParticles(
+              state,
+              u.x,
+              u.y - 6,
+              civilianSim.x,
+              civilianSim.y,
+              'enemy',
+              12
+            );
+          }
+          continue;
+        }
+      }
+
+      // Close-combat soldiers prioritize nearby defenders, otherwise hunt fleeing civilians!
+      if (nearestDefender && defenderDist <= Math.max(u.range, 50) && u.unitClass !== 'battering_ram') {
         if (defenderDist > u.range) {
           const dx = nearestDefender.x - u.x;
           const dy = nearestDefender.y - u.y;
@@ -987,27 +2252,110 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
             nearestDefender.hp -= u.damage;
             nearestDefender.hitFlash = 0.14;
             soundEngine.playSwordClink();
+            for (let sp = 0; sp < 5; sp++) {
+              pushBattleParticle(state, {
+                x: nearestDefender.x,
+                y: nearestDefender.y,
+                vx: (Math.random() - 0.5) * 84,
+                vy: (Math.random() - 0.5) * 74,
+                z: 10,
+                vz: 30 + Math.random() * 30,
+                gravity: 220,
+                drag: 1.4,
+                life: 0.25,
+                maxLife: 0.25,
+                size: 2.3,
+                endSize: 0.8,
+                color: sp % 2 === 0 ? '#FEF08A' : '#DC2626',
+                kind: sp % 2 === 0 ? 'spark' : 'blood',
+              });
+            }
           }
         }
         continue;
       }
 
-      // Target gate or keep
+      if (
+        nearestCivilian &&
+        u.unitClass !== 'battering_ram' &&
+        civilianDist <= 240 &&
+        (!nearestDefender || civilianDist < defenderDist * 0.92)
+      ) {
+        if (civilianDist > Math.max(u.range, 26)) {
+          const dx = civilianSim.x - u.x;
+          const dy = civilianSim.y - u.y;
+          const chaseSpeed = u.speed * 1.12;
+          u.vx = (dx / civilianDist) * chaseSpeed;
+          u.vy = (dy / civilianDist) * chaseSpeed;
+          u.x += u.vx * dt;
+          u.y += u.vy * dt;
+        } else {
+          u.vx = 0;
+          u.vy = 0;
+          if (u.attackCooldown <= 0) {
+            u.attackCooldown = u.attackInterval * 0.85;
+            nearestCivilian.hp -= u.damage * 1.4;
+            nearestCivilian.hitFlash = 0.25;
+            soundEngine.playDeathStrike();
+            for (let sp = 0; sp < 6; sp++) {
+              state.particles.push({
+                x: civilianSim.x,
+                y: civilianSim.y,
+                vx: (Math.random() - 0.5) * 75,
+                vy: (Math.random() - 0.5) * 75 - 10,
+                life: 0.3,
+                maxLife: 0.3,
+                size: 2.6,
+                color: sp % 2 === 0 ? '#DC2626' : '#FEF08A',
+              });
+            }
+            if (nearestCivilian.hp <= 0) {
+              killCivilian(nearestCivilian, isInsideCitadelWalls(nearestCivilian.gx, nearestCivilian.gy));
+            }
+          }
+        }
+        continue;
+      }
+
+      // Target gate, walls, or raided exterior/courtyard workshops & Keep
       let targetStructure: CastleStructure | undefined = gate && gate.hp > 0 ? gate : undefined;
       if (!targetStructure) {
         const intactSouthWall = southWalls.find((w) => w.hp > 0);
         if (!gateBreached && intactSouthWall) {
           targetStructure = intactSouthWall;
         } else {
-          targetStructure = keep;
+          const courtyardOrKeep = state.structures.find(
+            (st) => st.built && st.hp > 0 && (st.id === 'forge_1' || st.id === 'barracks_1')
+          );
+          targetStructure = u.unitClass === 'raider' && courtyardOrKeep ? courtyardOrKeep : keep;
+        }
+      }
+
+      // Passing raiders also torch nearby intact exterior economic buildings!
+      if (!gateBreached && u.unitClass === 'raider') {
+        const nearbyExterior = state.structures.find(
+          (st) =>
+            st.built &&
+            st.hp > 0 &&
+            (st.id === 'farm_1' || st.id === 'market_1' || st.id === 'quarry_1' || st.id === 'lumber_1') &&
+            Math.hypot(st.x - u.x, st.y - u.y) <= 115
+        );
+        if (nearbyExterior) {
+          targetStructure = nearbyExterior;
         }
       }
 
       if (targetStructure) {
+        const prevHp = targetStructure.hp;
         const contactY = targetStructure.y + targetStructure.height * 0.5 + 14;
-        const targetX = clamp(u.x, targetStructure.x - targetStructure.width * 0.38, targetStructure.x + targetStructure.width * 0.38);
+        const targetX = clamp(
+          u.x,
+          targetStructure.x - targetStructure.width * 0.38,
+          targetStructure.x + targetStructure.width * 0.38
+        );
         const dx = targetX - u.x;
-        const dy = (gateBreached && targetStructure.type === 'keep' ? targetStructure.y + 35 : contactY) - u.y;
+        const dy =
+          (gateBreached && targetStructure.type === 'keep' ? targetStructure.y + 35 : contactY) - u.y;
         const d = Math.hypot(dx, dy);
 
         if (d > u.range) {
@@ -1022,24 +2370,111 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
             u.attackCooldown = u.attackInterval;
             targetStructure.hp = Math.max(0, targetStructure.hp - u.damage);
             if (u.unitClass === 'battering_ram') {
-              state.screenShake = Math.max(state.screenShake, 3.5);
+              state.screenShake = Math.max(state.screenShake, 4.2);
               soundEngine.playSiegeImpact();
             }
-            state.particles.push({
-              x: targetX + (Math.random() - 0.5) * 16,
-              y: targetStructure.y + targetStructure.height * 0.4,
-              vx: (Math.random() - 0.5) * 45,
-              vy: (Math.random() - 0.5) * 45,
-              life: 0.4,
-              maxLife: 0.4,
-              size: 3.5,
-              color: '#A8A29E',
-            });
-            if (targetStructure.hp <= 0 && targetStructure.type === 'gate') {
-              state.screenShake = Math.max(state.screenShake, 10);
+            const tGrid = simPointToIsoGrid(targetX, targetStructure.y + targetStructure.height * 0.4);
+            for (let p = 0; p < (u.unitClass === 'battering_ram' ? 10 : 5); p++) {
+              pushBattleParticle(state, {
+                x: targetX + (Math.random() - 0.5) * 20,
+                y: targetStructure.y + targetStructure.height * 0.4,
+                vx: (Math.random() - 0.5) * 85,
+                vy: (Math.random() - 0.5) * 75,
+                z: 8,
+                vz: 34 + Math.random() * 40,
+                gravity: 210,
+                drag: 1.5,
+                life: 0.46,
+                maxLife: 0.46,
+                size: 2.8 + Math.random() * 1.8,
+                endSize: p % 3 === 2 ? 6.5 : 1.0,
+                color: p % 3 === 0 ? '#EA580C' : p % 3 === 1 ? '#D6B482' : '#A8A29E',
+                kind: p % 3 === 0 ? 'ember' : p % 3 === 1 ? 'splinter' : 'dust',
+                angle: Math.random() * Math.PI * 2,
+                spin: (Math.random() - 0.5) * 14,
+              });
+            }
+            if (Math.random() < 0.35 && state.destructionDebris.length < 48) {
+              state.destructionDebris.push({
+                id: uid('deb'),
+                gx: tGrid.gx + (Math.random() - 0.5) * 0.7,
+                gy: tGrid.gy + (Math.random() - 0.5) * 0.7,
+                kind: targetStructure.zone === 'courtyard' ? 'timber_splinter' : 'rubble',
+                life: 26,
+                maxLife: 26,
+                scale: 0.8 + Math.random() * 0.5,
+              });
+            }
+            if (prevHp > 0 && targetStructure.hp <= 0) {
+              state.screenShake = Math.max(state.screenShake, 11);
               state.hitstopTimer = 0.06;
-              soundEngine.playAlarm();
-              addChronicle(state, 'combat', 'تحطمت البوابة الرئيسية! المهاجمون يتدفقون إلى الساحة الداخلية!');
+              soundEngine.playStructureCollapse();
+              for (let db = 0; db < 5; db++) {
+                state.destructionDebris.push({
+                  id: uid('deb'),
+                  gx: tGrid.gx + (Math.random() - 0.5) * 1.1,
+                  gy: tGrid.gy + (Math.random() - 0.5) * 1.1,
+                  kind: db % 3 === 0 ? 'scorch' : db % 2 === 0 ? 'rubble' : 'timber_splinter',
+                  life: 32,
+                  maxLife: 32,
+                  scale: 1 + Math.random() * 0.4,
+                });
+              }
+              pushBattleParticle(state, {
+                x: targetX,
+                y: targetStructure.y,
+                vx: 0,
+                vy: 0,
+                z: 2,
+                life: 0.4,
+                maxLife: 0.4,
+                size: 8,
+                endSize: 48,
+                color: '#F59E0B',
+                kind: 'ring',
+              });
+              for (let ex = 0; ex < 18; ex++) {
+                pushBattleParticle(state, {
+                  x: targetX + (Math.random() - 0.5) * 32,
+                  y: targetStructure.y,
+                  vx: (Math.random() - 0.5) * 125,
+                  vy: (Math.random() - 0.5) * 90,
+                  z: 10,
+                  vz: 50 + Math.random() * 65,
+                  gravity: ex % 3 === 2 ? 25 : 180,
+                  drag: 1.4,
+                  life: 0.72,
+                  maxLife: 0.72,
+                  size: 3.5 + Math.random() * 3,
+                  endSize: ex % 3 === 2 ? 10 : 1.5,
+                  color: ex % 3 === 0 ? '#F97316' : ex % 3 === 1 ? '#78716C' : '#D6D3D1',
+                  kind: ex % 3 === 0 ? 'ember' : ex % 3 === 1 ? 'splinter' : 'smoke',
+                  angle: Math.random() * Math.PI * 2,
+                  spin: (Math.random() - 0.5) * 14,
+                });
+              }
+              if (targetStructure.type === 'gate') {
+                soundEngine.playAlarm();
+                addChronicle(
+                  state,
+                  'combat',
+                  'انهارت البوابة الرئيسية! المهاجمون يقتحمون الساحة الداخلية ويطاردون السكان!'
+                );
+              } else {
+                addChronicle(
+                  state,
+                  'combat',
+                  `تدمّر ${targetStructure.name} تحت ضربات المهاجمين!`
+                );
+              }
+              state.floatingTexts.push({
+                id: uid('ft'),
+                x: targetX,
+                y: targetStructure.y - 16,
+                text: `انهار ${targetStructure.name}!`,
+                color: '#F87171',
+                life: 1.8,
+              });
             }
           }
         }
@@ -1053,6 +2488,29 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
     p.progress += dt / p.duration;
     p.x = p.startX + (p.targetX - p.startX) * p.progress;
     p.y = p.startY + (p.targetY - p.startY) * p.progress;
+
+    // Subtle in-flight arrow wind/feather wake
+    if (p.progress < 1 && p.kind === 'arrow' && Math.random() < Math.min(0.65, dt * 15)) {
+      const zArc = Math.sin(p.progress * Math.PI) * p.arcHeight;
+      pushBattleParticle(
+        state,
+        {
+          x: p.x,
+          y: p.y,
+          vx: (Math.random() - 0.5) * 12,
+          vy: (Math.random() - 0.5) * 12,
+          z: zArc,
+          vz: 4,
+          life: 0.16,
+          maxLife: 0.16,
+          size: 1.5,
+          endSize: 0.4,
+          color: p.faction === 'player' ? '#E0F2FE' : '#FED7AA',
+          kind: 'spark',
+        },
+        false
+      );
+    }
 
     if (p.progress >= 1) {
       if (p.kind === 'boulder') {
@@ -1069,20 +2527,53 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
             }
           }
         }
-        for (let k = 0; k < 12; k++) {
-          state.particles.push({
+        const bGrid = simPointToIsoGrid(p.targetX, p.targetY);
+        if (state.destructionDebris.length < 48) {
+          state.destructionDebris.push({
+            id: uid('deb'),
+            gx: bGrid.gx,
+            gy: bGrid.gy,
+            kind: 'scorch',
+            life: 20,
+            maxLife: 20,
+            scale: 1.1,
+          });
+        }
+        pushBattleParticle(state, {
+          x: p.targetX,
+          y: p.targetY,
+          vx: 0,
+          vy: 0,
+          z: 1,
+          life: 0.34,
+          maxLife: 0.34,
+          size: 5,
+          endSize: 36,
+          color: '#F59E0B',
+          kind: 'ring',
+        });
+        for (let k = 0; k < 14; k++) {
+          const ang = (Math.PI * 2 * k) / 14 + Math.random() * 0.3;
+          const spd = 45 + Math.random() * 85;
+          pushBattleParticle(state, {
             x: p.targetX,
             y: p.targetY,
-            vx: (Math.random() - 0.5) * 110,
-            vy: (Math.random() - 0.5) * 110,
-            life: 0.5,
-            maxLife: 0.5,
-            size: 3 + Math.random() * 4,
-            color: k % 2 === 0 ? '#D6D3D1' : '#EA580C',
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            z: 4,
+            vz: 45 + Math.random() * 55,
+            gravity: 190,
+            drag: 1.6,
+            life: 0.55,
+            maxLife: 0.55,
+            size: k % 2 === 0 ? 3.5 : 2.8,
+            endSize: k % 2 === 0 ? 8.5 : 1.0,
+            color: k % 2 === 0 ? '#A8A29E' : '#F97316',
+            kind: k % 2 === 0 ? 'dust' : 'ember',
           });
         }
       } else {
-        // Arrow hit closest opposing unit near impact
+        // Arrow hit closest opposing unit OR exposed civilian OR ground
         let hitUnit: UnitEntity | null = null;
         let hitDist = 28;
         for (const u of state.units) {
@@ -1097,13 +2588,42 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
         if (hitUnit) {
           hitUnit.hp -= p.damage;
           hitUnit.hitFlash = 0.12;
+          const armored =
+            hitUnit.unitClass === 'shieldbearer' ||
+            hitUnit.unitClass === 'cavalry' ||
+            hitUnit.unitClass === 'battering_ram';
+          emitArrowImpactParticles(state, p, armored ? 'armored' : 'flesh');
+        } else if (p.faction === 'enemy') {
+          let hitCiv: (typeof state.civilians)[number] | null = null;
+          let civHitDist = 28;
+          for (const c of state.civilians) {
+            if (c.state !== 'working' && c.state !== 'fleeing') continue;
+            const cs = isoGridToSimPoint(c.gx, c.gy);
+            const d = Math.hypot(cs.x - p.targetX, cs.y - p.targetY);
+            if (d < civHitDist) {
+              civHitDist = d;
+              hitCiv = c;
+            }
+          }
+          if (hitCiv) {
+            hitCiv.hp -= p.damage * 1.1;
+            hitCiv.hitFlash = 0.2;
+            emitArrowImpactParticles(state, p, 'flesh');
+            if (hitCiv.hp <= 0) {
+              killCivilian(hitCiv, isInsideCitadelWalls(hitCiv.gx, hitCiv.gy));
+            }
+          } else {
+            emitArrowImpactParticles(state, p, 'ground');
+          }
+        } else {
+          emitArrowImpactParticles(state, p, 'ground');
         }
       }
       state.projectiles.splice(i, 1);
     }
   }
 
-  // Cleanup dead units & check wave completion
+  // Cleanup dead units -> leave fallen corpses & wreckage debris
   for (let i = state.units.length - 1; i >= 0; i--) {
     const u = state.units[i];
     if (u.hp <= 0) {
@@ -1112,17 +2632,86 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
         state.resources.gold += 8;
         state.resources.iron += u.unitClass === 'battering_ram' ? 6 : 2;
       }
-      for (let p = 0; p < 6; p++) {
-        state.particles.push({
-          x: u.x,
-          y: u.y,
-          vx: (Math.random() - 0.5) * 65,
-          vy: (Math.random() - 0.5) * 65,
-          life: 0.45,
-          maxLife: 0.45,
-          size: 3,
-          color: u.faction === 'enemy' ? '#DC2626' : '#EAB308',
-        });
+      const uGrid = simPointToIsoGrid(u.x, u.y);
+      if (u.unitClass === 'battering_ram') {
+        soundEngine.playStructureCollapse();
+        state.destructionDebris.push(
+          {
+            id: uid('deb'),
+            gx: uGrid.gx - 0.15,
+            gy: uGrid.gy,
+            kind: 'timber_splinter',
+            life: 26,
+            maxLife: 26,
+            scale: 1.25,
+          },
+          {
+            id: uid('deb'),
+            gx: uGrid.gx + 0.15,
+            gy: uGrid.gy + 0.1,
+            kind: 'scorch',
+            life: 26,
+            maxLife: 26,
+            scale: 1.15,
+          }
+        );
+        for (let p = 0; p < 16; p++) {
+          pushBattleParticle(state, {
+            x: u.x,
+            y: u.y,
+            vx: (Math.random() - 0.5) * 115,
+            vy: (Math.random() - 0.5) * 95,
+            z: 8,
+            vz: 45 + Math.random() * 45,
+            gravity: 190,
+            drag: 1.5,
+            life: 0.65,
+            maxLife: 0.65,
+            size: 3.2 + Math.random() * 2.5,
+            endSize: 1.2,
+            color: p % 2 === 0 ? '#EA580C' : '#78350F',
+            kind: p % 2 === 0 ? 'ember' : 'splinter',
+            angle: Math.random() * Math.PI * 2,
+            spin: (Math.random() - 0.5) * 16,
+          });
+        }
+      } else {
+        if (state.corpses.length < 40) {
+          state.corpses.push({
+            id: uid('corpse'),
+            gx: uGrid.gx,
+            gy: uGrid.gy,
+            kind: u.faction === 'enemy' ? 'enemy' : 'soldier',
+            tunic: u.faction === 'enemy' ? '#991B1B' : '#1F5AA6',
+            facing: u.vx >= 0 ? 1 : -1,
+            life: 24,
+            maxLife: 24,
+            bloodPoolRadius: 6,
+          });
+        }
+        for (let p = 0; p < 12; p++) {
+          pushBattleParticle(state, {
+            x: u.x,
+            y: u.y,
+            vx: (Math.random() - 0.5) * 85,
+            vy: (Math.random() - 0.5) * 80,
+            z: 8,
+            vz: 32 + Math.random() * 35,
+            gravity: 220,
+            drag: 1.6,
+            life: 0.52,
+            maxLife: 0.52,
+            size: p % 3 === 0 ? 3.2 : 2.3,
+            endSize: 1.0,
+            color:
+              p % 3 === 0
+                ? '#991B1B'
+                : u.faction === 'enemy'
+                ? '#DC2626'
+                : '#EAB308',
+            kind: p % 3 === 2 ? 'spark' : 'blood',
+          });
+        }
       }
       state.units.splice(i, 1);
     }
@@ -1133,20 +2722,53 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
     state.wavesRepelled += 1;
     state.score += 150;
     state.sallyActive = false;
+    state.evacuationOrdered = false;
     soundEngine.playFanfare();
     addChronicle(
       state,
       'combat',
-      `انتصار باهر! تم صد موجة الحصار رقم ${state.wavesRepelled} بنجاح وغنمتم 40 ذهباً.`
+      `انتصار باهر! تم صد موجة الحصار رقم ${state.wavesRepelled} بنجاح، ويخرج السكان من القصبة لاستئناف العمل.`
     );
     state.resources.gold += 40;
   }
 
-  // Update particles & floating texts
+  // Update corpses, debris, particles & floating texts
+  for (let i = state.corpses.length - 1; i >= 0; i--) {
+    state.corpses[i].life -= dt;
+    if (state.corpses[i].life <= 0) state.corpses.splice(i, 1);
+  }
+  for (let i = state.destructionDebris.length - 1; i >= 0; i--) {
+    state.destructionDebris[i].life -= dt;
+    if (state.destructionDebris[i].life <= 0) state.destructionDebris.splice(i, 1);
+  }
+  if (state.particles.length > MAX_BATTLE_PARTICLES) {
+    state.particles.splice(0, state.particles.length - MAX_BATTLE_PARTICLES);
+  }
   for (let i = state.particles.length - 1; i >= 0; i--) {
     const p = state.particles[i];
     p.x += p.vx * dt;
     p.y += p.vy * dt;
+    if (p.drag) {
+      const damp = Math.max(0, 1 - p.drag * dt);
+      p.vx *= damp;
+      p.vy *= damp;
+    }
+    if (p.z !== undefined || p.vz !== undefined || p.gravity !== undefined) {
+      const vz = (p.vz ?? 0) - (p.gravity ?? 0) * dt;
+      let z = (p.z ?? 0) + vz * dt;
+      if (z < 0) {
+        z = 0;
+        p.vz = Math.abs(vz) > 22 ? -vz * 0.25 : 0;
+        p.vx *= 0.55;
+        p.vy *= 0.55;
+      } else {
+        p.vz = vz;
+      }
+      p.z = z;
+    }
+    if (p.angle !== undefined && p.spin !== undefined) {
+      p.angle += p.spin * dt;
+    }
     p.life -= dt;
     if (p.life <= 0) state.particles.splice(i, 1);
   }

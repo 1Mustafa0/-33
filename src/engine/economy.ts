@@ -1,5 +1,12 @@
 import { GAME_BALANCE, type EconomicBuildingType } from '../config/balance';
-import type { Kingdom, ResourceKey, Resources, SoldierType } from '../types/game';
+import type {
+  Kingdom,
+  ResourceKey,
+  Resources,
+  SoldierType,
+  WorldProductionModifiers,
+  WorldSummary,
+} from '../types/game';
 
 export interface FacilityWorkerState {
   id: string;
@@ -29,12 +36,178 @@ export function getFacilityCapacity(level: number): number {
   );
 }
 
+export interface FacilitySourceStatus {
+  canExtractRaw: boolean;
+  canOperate: boolean;
+  multiplier: number;
+  mode: 'active_extraction' | 'imported_smithing' | 'no_source';
+  sourceSummaryAr: string;
+  warningAr?: string;
+}
+
+export function getFacilitySourceStatus(
+  type: EconomicBuildingType,
+  worldSummary?: WorldSummary,
+  resources?: Resources
+): FacilitySourceStatus {
+  const k = worldSummary?.nearbyCounts;
+  const mods = worldSummary?.modifiers;
+
+  if (type === 'farm') {
+    if (!worldSummary || !k || !mods) {
+      return {
+        canExtractRaw: true,
+        canOperate: true,
+        multiplier: 1,
+        mode: 'active_extraction',
+        sourceSummaryAr: 'سهول القمح ومصائد السمك المحيطة',
+      };
+    }
+    const wheat = k.wheat ?? 0;
+    const fish = k.fish ?? 0;
+    const hasSource = wheat > 0 || fish > 0;
+    return hasSource
+      ? {
+          canExtractRaw: true,
+          canOperate: true,
+          multiplier: mods.food,
+          mode: 'active_extraction',
+          sourceSummaryAr: `سهول القمح (${wheat}) · مصائد السمك (${fish})`,
+        }
+      : {
+          canExtractRaw: false,
+          canOperate: false,
+          multiplier: 0,
+          mode: 'no_source',
+          sourceSummaryAr: 'لا توجد سهول قمح أو مصائد سمك بأرض قلعتك',
+          warningAr: 'استخراج الغذاء متوقف لغياب القمح والسمك محلياً؛ استورد المؤن عبر التجارة.',
+        };
+  }
+
+  if (type === 'lumber') {
+    if (!worldSummary || !k || !mods) {
+      return {
+        canExtractRaw: true,
+        canOperate: true,
+        multiplier: 1,
+        mode: 'active_extraction',
+        sourceSummaryAr: 'الغابات المحيطة بالقلعة',
+      };
+    }
+    const wood = k.wood ?? 0;
+    return wood > 0
+      ? {
+          canExtractRaw: true,
+          canOperate: true,
+          multiplier: mods.wood,
+          mode: 'active_extraction',
+          sourceSummaryAr: `مواقع الغابات (${wood} موقع)`,
+        }
+      : {
+          canExtractRaw: false,
+          canOperate: false,
+          multiplier: 0,
+          mode: 'no_source',
+          sourceSummaryAr: 'لا توجد غابات أخشاب بأرض قلعتك',
+          warningAr: 'التحطيب متوقف لعدم وجود غابات في نطاق قلعتك؛ استورد الخشب بالتجارة.',
+        };
+  }
+
+  if (type === 'quarry') {
+    if (!worldSummary || !k || !mods) {
+      return {
+        canExtractRaw: true,
+        canOperate: true,
+        multiplier: 1,
+        mode: 'active_extraction',
+        sourceSummaryAr: 'تلال الحجر وضفاف الطين المحيطة',
+      };
+    }
+    const stone = k.stone ?? 0;
+    const clay = k.clay ?? 0;
+    const hasSource = stone > 0 || clay > 0;
+    return hasSource
+      ? {
+          canExtractRaw: true,
+          canOperate: true,
+          multiplier: mods.stone,
+          mode: 'active_extraction',
+          sourceSummaryAr: `تلال الحجر (${stone}) · ضفاف الطين (${clay})`,
+        }
+      : {
+          canExtractRaw: false,
+          canOperate: false,
+          multiplier: 0,
+          mode: 'no_source',
+          sourceSummaryAr: 'لا توجد تلال صخرية أو طين بأرض قلعتك',
+          warningAr: 'التعدين الحجري متوقف لعدم وجود تلال صخرية أو طين؛ استورد الحجر بالتجارة.',
+        };
+  }
+
+  if (type === 'forge') {
+    const ironStock = resources?.iron ?? 0;
+    if (!worldSummary || !k || !mods) {
+      return {
+        canExtractRaw: true,
+        canOperate: true,
+        multiplier: 1,
+        mode: 'active_extraction',
+        sourceSummaryAr: 'عروق الحديد الجبلية + فحم الخشب',
+      };
+    }
+    const iron = k.iron ?? 0;
+    if (iron > 0) {
+      return {
+        canExtractRaw: true,
+        canOperate: true,
+        multiplier: mods.iron,
+        mode: 'active_extraction',
+        sourceSummaryAr: `عروق الحديد الجبلية (${iron} موقع) + فحم الخشب`,
+      };
+    }
+    const hasImported = ironStock >= 0.5;
+    return {
+      canExtractRaw: false,
+      canOperate: hasImported,
+      multiplier: 0,
+      mode: hasImported ? 'imported_smithing' : 'no_source',
+      sourceSummaryAr: hasImported
+        ? `حدادة من الحديد المستورد بالمخزن (${Math.floor(ironStock)} سبيكة) + الخشب`
+        : 'لا توجد عروق حديد جبلية بأرض قلعتك (0 موقع)',
+      warningAr: hasImported
+        ? 'لا توجد مناجم حديد محلية؛ المسبك يطرق السبائك المستوردة إلى أسلحة وأدوات فقط ولا ينتج حديداً خاماً.'
+        : 'استخراج الحديد متوقف: لا توجد عروق حديد بأرضك ولا سبائك مستوردة بالمخزن. استورد الحديد بالتجارة أو اغزُ قلعة غنية بالحديد.',
+    };
+  }
+
+  // market
+  if (!worldSummary || !k || !mods) {
+    return {
+      canExtractRaw: true,
+      canOperate: true,
+      multiplier: 1,
+      mode: 'active_extraction',
+      sourceSummaryAr: 'مكوس السوق والقوافل الإقليمية',
+    };
+  }
+  const gold = k.gold ?? 0;
+  const salt = k.salt ?? 0;
+  return {
+    canExtractRaw: true,
+    canOperate: true,
+    multiplier: mods.gold,
+    mode: 'active_extraction',
+    sourceSummaryAr: `مكوس السوق والقوافل · ذهب (${gold}) وملح (${salt})`,
+  };
+}
+
 export function computeDailyEconomyBreakdown(
   facilities: FacilityWorkerState[],
   soldierCounts: Record<SoldierType, number>,
   availableWoodStock = Infinity,
-  totalWorkers = GAME_BALANCE.totalWorkers,
-  occupiedKingdoms: Kingdom[] = []
+  totalWorkers: number = GAME_BALANCE.totalWorkers,
+  occupiedKingdoms: Kingdom[] = [],
+  worldModifiers?: WorldProductionModifiers
 ): EconomyBreakdown {
   const gross: Resources = { food: 0, stone: 0, wood: 0, iron: 0, gold: 0 };
   let totalAssignedWorkers = 0;
@@ -45,14 +218,17 @@ export function computeDailyEconomyBreakdown(
     totalAssignedWorkers += f.workers;
     if (f.type === 'forge') continue;
     const rule = GAME_BALANCE.productionPerWorkerPerDay[f.type];
-    gross[rule.resource] += f.workers * rule.amount;
+    const mod = worldModifiers ? worldModifiers[rule.resource] ?? 1 : 1;
+    gross[rule.resource] += f.workers * rule.amount * mod;
   }
 
   // Forge pass: each 1 iron consumes 1 wood; cannot consume more wood than stock + daily wood income
   let woodConsumedByForgePerDay = 0;
   const forge = facilities.find((f) => f.type === 'forge' && f.built && f.hp > 0);
   if (forge && forge.workers > 0) {
-    const desiredIron = forge.workers * GAME_BALANCE.productionPerWorkerPerDay.forge.amount;
+    const ironMod = worldModifiers ? worldModifiers.iron ?? 1 : 1;
+    const desiredIron =
+      forge.workers * GAME_BALANCE.productionPerWorkerPerDay.forge.amount * ironMod;
     const maxSmeltable = Math.max(0, availableWoodStock + gross.wood);
     const actualIron = Math.min(desiredIron, maxSmeltable);
     gross.iron += actualIron;
@@ -101,7 +277,7 @@ export function setFacilityWorkers(
   facilities: FacilityWorkerState[],
   facilityId: string,
   requestedWorkers: number,
-  totalWorkers = GAME_BALANCE.totalWorkers,
+  totalWorkers: number = GAME_BALANCE.totalWorkers,
   manualLock = true
 ): boolean {
   const target = facilities.find((f) => f.id === facilityId);
@@ -143,14 +319,22 @@ export function stepEconomyAndMorale(
   facilities: FacilityWorkerState[],
   soldierCounts: Record<SoldierType, number>,
   dtSeconds: number,
-  options?: { includeProduction?: boolean }
+  options?: {
+    includeProduction?: boolean;
+    totalWorkers?: number;
+    worldModifiers?: WorldProductionModifiers;
+  }
 ): EconomyTickResult {
   const includeProduction = options?.includeProduction ?? true;
+  const totalPopulation = options?.totalWorkers ?? GAME_BALANCE.totalWorkers;
   const dayFraction = Math.max(0, dtSeconds) / GAME_BALANCE.dayDurationSec;
   const breakdown = computeDailyEconomyBreakdown(
     facilities,
     soldierCounts,
-    resources.wood
+    resources.wood,
+    totalPopulation,
+    [],
+    options?.worldModifiers
   );
 
   const deltaPerDay: Resources = includeProduction
@@ -288,7 +472,9 @@ export function getResourceFlowDetails(
   facilities: FacilityWorkerState[],
   soldierCounts: Record<SoldierType, number>,
   breakdown: EconomyBreakdown,
-  occupiedKingdoms: Kingdom[] = []
+  occupiedKingdoms: Kingdom[] = [],
+  totalWorkers: number = GAME_BALANCE.totalWorkers,
+  worldModifiers?: WorldProductionModifiers
 ): ResourceFlowDetails {
   const incomeLines: ResourceFlowLine[] = [];
   const consumptionLines: ResourceFlowLine[] = [];
@@ -298,15 +484,19 @@ export function getResourceFlowDetails(
       .filter((f) => f.type === type && f.built && f.hp > 0)
       .reduce((sum, f) => sum + f.workers, 0);
 
+  const worldMult = worldModifiers ? worldModifiers[key] ?? 1 : 1;
+  const multSuffix =
+    Math.abs(worldMult - 1) >= 0.01 ? ` · ثروة الأرض ×${worldMult}` : '';
+
   const facilityIncomeForKey =
     key === 'food'
-      ? getWorkers('farm') * GAME_BALANCE.productionPerWorkerPerDay.farm.amount
+      ? getWorkers('farm') * GAME_BALANCE.productionPerWorkerPerDay.farm.amount * worldMult
       : key === 'gold'
-      ? getWorkers('market') * GAME_BALANCE.productionPerWorkerPerDay.market.amount
+      ? getWorkers('market') * GAME_BALANCE.productionPerWorkerPerDay.market.amount * worldMult
       : key === 'wood'
-      ? getWorkers('lumber') * GAME_BALANCE.productionPerWorkerPerDay.lumber.amount
+      ? getWorkers('lumber') * GAME_BALANCE.productionPerWorkerPerDay.lumber.amount * worldMult
       : key === 'stone'
-      ? getWorkers('quarry') * GAME_BALANCE.productionPerWorkerPerDay.quarry.amount
+      ? getWorkers('quarry') * GAME_BALANCE.productionPerWorkerPerDay.quarry.amount * worldMult
       : (() => {
           const tributeIron = occupiedKingdoms
             .filter((k) => k.occupied && k.specialtyKey === 'iron')
@@ -318,12 +508,12 @@ export function getResourceFlowDetails(
     const w = getWorkers('farm');
     if (facilityIncomeForKey > 0) {
       incomeLines.push({
-        label: `الحقول والمزارع (${w} عامل)`,
+        label: `الحقول والمزارع (${w} عامل${multSuffix})`,
         amount: Number(facilityIncomeForKey.toFixed(1)),
       });
     }
     consumptionLines.push({
-      label: `إطعام العمال (${GAME_BALANCE.totalWorkers} عامل)`,
+      label: `إطعام الرعية والعمال (${totalWorkers})`,
       amount: Number(breakdown.workerFoodUpkeepPerDay.toFixed(1)),
     });
     for (const sType of ['spearman', 'archer', 'cavalry', 'engineer'] as SoldierType[]) {
@@ -340,7 +530,7 @@ export function getResourceFlowDetails(
     const w = getWorkers('market');
     if (facilityIncomeForKey > 0) {
       incomeLines.push({
-        label: `سوق القوافل (${w} عامل)`,
+        label: `سوق القوافل (${w} عامل${multSuffix})`,
         amount: Number(facilityIncomeForKey.toFixed(1)),
       });
     }
@@ -358,7 +548,7 @@ export function getResourceFlowDetails(
     const w = getWorkers('lumber');
     if (facilityIncomeForKey > 0) {
       incomeLines.push({
-        label: `معسكر الأخشاب (${w} عامل)`,
+        label: `معسكر الأخشاب (${w} عامل${multSuffix})`,
         amount: Number(facilityIncomeForKey.toFixed(1)),
       });
     }
@@ -373,7 +563,7 @@ export function getResourceFlowDetails(
     const w = getWorkers('quarry');
     if (facilityIncomeForKey > 0) {
       incomeLines.push({
-        label: `محجر الصخور (${w} عامل)`,
+        label: `محجر الصخور (${w} عامل${multSuffix})`,
         amount: Number(facilityIncomeForKey.toFixed(1)),
       });
     }
@@ -381,7 +571,7 @@ export function getResourceFlowDetails(
     const w = getWorkers('forge');
     if (facilityIncomeForKey > 0) {
       incomeLines.push({
-        label: `المسبك والحدادة (${w} عامل)`,
+        label: `المسبك والحدادة (${w} عامل${multSuffix})`,
         amount: Number(facilityIncomeForKey.toFixed(1)),
       });
     }
@@ -410,7 +600,13 @@ export function getResourceFlowDetails(
   const emptyIncomeNote =
     incomeLines.length === 0
       ? key === 'iron'
-        ? 'لا يوجد إنتاج حديد حالياً (وجّه عمالاً إلى المسبك)'
+        ? worldModifiers && worldModifiers.iron <= 0
+          ? getWorkers('forge') > 0
+            ? 'لا توجد عروق حديد بأرض قلعتك (استخراج الخام 0 — يُطرق المخزون المستورد فقط)'
+            : 'لا توجد عروق حديد بأرض قلعتك (استورده بالتجارة أو اغزُ قلعة غنية بالحديد)'
+          : 'لا يوجد إنتاج حديد حالياً (وجّه عمالاً إلى المسبك)'
+        : worldModifiers && worldMult <= 0
+        ? 'لا يتوفر مصدر طبيعي لهذا المورد بأرض قلعتك حالياً'
         : 'لا يوجد عمال موجهون للإنتاج حالياً'
       : undefined;
 

@@ -31,8 +31,22 @@ export function loadGeminiApiKeys(env: KeyPoolEnv = process.env): string[] {
   return candidates.slice(0, 4);
 }
 
+export function extractErrorText(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  if (typeof error === 'string') {
+    return error;
+  }
+  try {
+    return JSON.stringify(error ?? '');
+  } catch {
+    return String(error ?? '');
+  }
+}
+
 export function isKeyExhaustedOrInvalidError(error: unknown): boolean {
-  const raw = (error instanceof Error ? error.message : String(error ?? '')).toLowerCase();
+  const raw = extractErrorText(error).toLowerCase();
   return (
     raw.includes('429') ||
     raw.includes('resource_exhausted') ||
@@ -42,6 +56,85 @@ export function isKeyExhaustedOrInvalidError(error: unknown): boolean {
     raw.includes('permission_denied') ||
     raw.includes('403')
   );
+}
+
+export function isDeadlineOrTimeoutError(error: unknown): boolean {
+  const raw = extractErrorText(error).toLowerCase();
+  return (
+    raw.includes('504') ||
+    raw.includes('deadline_exceeded') ||
+    raw.includes('deadline expired') ||
+    raw.includes('abort') ||
+    raw.includes('timeout') ||
+    raw.includes('timed out') ||
+    raw.includes('etimedout')
+  );
+}
+
+export function isRetryableGeminiError(error: unknown): boolean {
+  const raw = extractErrorText(error).toLowerCase();
+  return (
+    raw.includes('503') ||
+    raw.includes('unavailable') ||
+    raw.includes('high demand') ||
+    raw.includes('econnreset') ||
+    isDeadlineOrTimeoutError(error)
+  );
+}
+
+export function formatGeminiError(
+  error: unknown,
+  keyCount = 1
+): { status: number; message: string } {
+  const raw = extractErrorText(error);
+  const lower = raw.toLowerCase();
+
+  if (
+    lower.includes('api_key_invalid') ||
+    lower.includes('permission_denied') ||
+    lower.includes('403')
+  ) {
+    return {
+      status: 403,
+      message: 'تعذر التحقق من مفتاح Gemini API. يرجى مراجعة المفاتيح في Settings > Secrets.',
+    };
+  }
+  if (lower.includes('429') || lower.includes('resource_exhausted') || lower.includes('quota')) {
+    return {
+      status: 429,
+      message:
+        keyCount > 1
+          ? `تم استنفاد الحصة في جميع المفاتيح المضافة (${keyCount} مفاتيح) مؤقتاً (429). يرجى الانتظار قليلاً أو إضافة مفتاح مفعّل الفوترة من Settings > Secrets.`
+          : 'تم استنفاد الحصة اليومية المجانية لمفتاح Gemini API الحالي (429). أضف مفاتيح إضافية (GEMINI_API_KEY_2 إلى GEMINI_API_KEY_4) أو مفتاحاً مفعّل الفوترة في Settings > Secrets.',
+    };
+  }
+  if (lower.includes('404') || lower.includes('not_found')) {
+    return {
+      status: 404,
+      message: 'نموذج الذكاء الاصطناعي المطلوب غير متاح حالياً لهذا المفتاح.',
+    };
+  }
+  if (isDeadlineOrTimeoutError(error)) {
+    return {
+      status: 504,
+      message:
+        'تأخر رد البلاط الملكي بسبب ضغط مؤقت على الخادم (504). يرجى المحاولة مرة أخرى.',
+    };
+  }
+  if (lower.includes('503') || lower.includes('unavailable') || lower.includes('high demand')) {
+    return {
+      status: 503,
+      message:
+        'يشهد البلاط الملكي (خادم الذكاء الاصطناعي) ضغطاً مؤقتاً الآن. يرجى المحاولة مرة أخرى بعد لحظات.',
+    };
+  }
+  return {
+    status: 500,
+    message:
+      raw && !raw.startsWith('{') && !raw.includes('ApiError:')
+        ? raw
+        : 'حدث خطأ مؤقت أثناء التواصل مع البلاط الملكي. حاول مرة أخرى.',
+  };
 }
 
 export class GeminiKeyPool {

@@ -41,6 +41,11 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
               ? state.defeatReason
               : 'يمكنك استئناف إدارة الحصن والمفاوضات أو بدء حملة جديدة.'}
           </p>
+          {state.worldSummary && (
+            <div className="text-xs font-num text-[#D4A359]">
+              عالم #{state.seed} · {state.worldSummary.luckGrade} (ثروة {state.worldSummary.wealthScore})
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 py-3 border-y border-[#D4A359]/15">

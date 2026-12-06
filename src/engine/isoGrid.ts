@@ -1,11 +1,13 @@
-import { STAGE1_BLUEPRINTS } from '../config/architecture';
+import { CITADEL_WALL_BOUNDS, STAGE1_BLUEPRINTS } from '../config/architecture';
+import type { WorldResourceId } from '../types/game';
+import type { GeneratedWorld } from './worldGen';
 
 export const ISO_GRID_SIZE = 48;
 export const ISO_TILE_W = 64; // 2:1 isometric base width at 1.0x zoom
 export const ISO_TILE_H = 32; // 2:1 isometric base height at 1.0x zoom
 
-// 3 discrete zoom levels: overview (fits entire 20x20 + outskirts), normal 64x32, close-up
-export const ZOOM_LEVELS = [0.68, 1.0, 1.55] as const;
+// 3 discrete zoom levels: overview (fits expanded 21x21 + outskirts), normal, close-up
+export const ZOOM_LEVELS = [0.60, 0.88, 1.45] as const;
 
 export const VISUAL_PALETTE = {
   sand: '#D8B676',
@@ -26,6 +28,7 @@ export type IsoTileKind =
   | 'sand'
   | 'courtyard'
   | 'rock'
+  | 'mount'
   | 'forest'
   | 'fertile'
   | 'water'
@@ -37,6 +40,8 @@ export interface IsoTerrainCell {
   gy: number;
   kind: IsoTileKind;
   unlocked: boolean;
+  worldRes?: WorldResourceId | null;
+  worldShore?: boolean;
 }
 
 export interface WallRingTile {
@@ -47,15 +52,7 @@ export interface WallRingTile {
   structureId: string;
 }
 
-export const CITADEL_RING = {
-  minX: 18,
-  maxX: 30,
-  minY: 18,
-  maxY: 30,
-  gateX: 30,
-  gateYStart: 24,
-  gateYEnd: 25,
-} as const;
+export const CITADEL_RING = CITADEL_WALL_BOUNDS;
 
 /**
  * Generates the closed 1x1 perimeter ring of walls, 4 corner towers,
@@ -84,6 +81,8 @@ export function buildClosedWallRing(): WallRingTile[] {
 
       let structureId = 'wall_south_west';
       if (isGate || isGateTower) structureId = 'gate_south';
+      else if (gx === maxX && gy === minY) structureId = 'tower_sw';
+      else if (gx === maxX && gy === maxY) structureId = 'tower_se';
       else if (gy === minY) structureId = 'wall_west';
       else if (gx === minX) structureId = 'wall_west';
       else if (gx === maxX) structureId = 'wall_south_east';
@@ -108,6 +107,17 @@ export function buildClosedWallRing(): WallRingTile[] {
   return tiles;
 }
 
+export const DEFENSE_EMPLACEMENT_SLOTS: Record<
+  'mangonel_west' | 'mangonel_east' | 'oil_gate' | 'tower_sw' | 'tower_se',
+  { gx: number; gy: number; elevPx: number }
+> = {
+  tower_sw: { gx: 34.5, gy: 14.5, elevPx: 52 },
+  tower_se: { gx: 34.5, gy: 34.5, elevPx: 52 },
+  mangonel_west: { gx: 34.5, gy: 21.0, elevPx: 45 },
+  mangonel_east: { gx: 34.5, gy: 28.5, elevPx: 45 },
+  oil_gate: { gx: 34.42, gy: 25.0, elevPx: 50 },
+};
+
 export const STAGE1_BUILDING_ANCHORS: Record<string, { gx: number; gy: number }> = Object.fromEntries(
   Object.values(STAGE1_BLUEPRINTS).map((bp) => [bp.id, { gx: bp.anchorGx, gy: bp.anchorGy }])
 );
@@ -117,13 +127,22 @@ export const STAGE1_BUILDING_LABELS: Record<string, string> = {
   wall_west: 'السور الحجري المحصن',
   wall_south_west: 'السور الجنوبي الغربي',
   wall_south_east: 'السور الجنوبي الشرقي',
+  tower_sw: 'برج الرماة الغربي',
+  tower_se: 'برج الرماة الشرقي',
+  mangonel_west: 'منجنيق الجناح الغربي',
+  mangonel_east: 'منجنيق الجناح الشرقي',
+  oil_gate: 'قدور الزيت المغلي',
 };
 
-export function findBlueprintAtTile(gx: number, gy: number) {
+export function findBlueprintAtTile(gx: number, gy: number, builtHousesCount?: number) {
   return (
-    Object.values(STAGE1_BLUEPRINTS).find(
-      (bp) => gx >= bp.minGx && gx < bp.minGx + bp.w && gy >= bp.minGy && gy < bp.minGy + bp.h
-    ) ?? null
+    Object.values(STAGE1_BLUEPRINTS).find((bp) => {
+      if (builtHousesCount !== undefined && bp.id.startsWith('house_')) {
+        const idx = Number(bp.id.slice(6));
+        if (!Number.isNaN(idx) && idx > builtHousesCount) return false;
+      }
+      return gx >= bp.minGx && gx < bp.minGx + bp.w && gy >= bp.minGy && gy < bp.minGy + bp.h;
+    }) ?? null
   );
 }
 
@@ -134,6 +153,72 @@ export function legacyToGrid(lx: number, ly: number): { gx: number; gy: number }
   const gx = 24 + (lx - 500) / 36;
   const gy = 24 + (ly - 340) / 30;
   return { gx, gy };
+}
+
+/**
+ * Projects 2D simulation arena coordinates (Keep @ y=325, Front Gate @ x=500,y=485,
+ * Enemy Siege Spawn @ y=675) cleanly onto the expanded 21x21 Isometric Castle:
+ * +gx advances from Keep (24.5) through the spacious East Plaza to Gatehouse (34.3) & Siege Road (35..46),
+ * while gy spans laterally across the East curtain wall (14..34, Gate centered at gy=25.0).
+ */
+export function simPointToIsoGrid(lx: number, ly: number): { gx: number; gy: number } {
+  const forwardRatio = (ly - 325) / 160;
+  const lateralTiles = (lx - 500) / 36;
+  return {
+    gx: 24.5 + forwardRatio * 9.8,
+    gy: 25.0 + lateralTiles,
+  };
+}
+
+export function isoGridToSimPoint(gx: number, gy: number): { x: number; y: number } {
+  const forwardRatio = (gx - 24.5) / 9.8;
+  return {
+    x: 500 + (gy - 25.0) * 36,
+    y: 325 + forwardRatio * 160,
+  };
+}
+
+export function isInsideCitadelWalls(gx: number, gy: number): boolean {
+  return (
+    gx >= CITADEL_RING.minX + 0.5 &&
+    gx <= CITADEL_RING.maxX - 0.15 &&
+    gy >= CITADEL_RING.minY + 0.5 &&
+    gy <= CITADEL_RING.maxY - 0.5
+  );
+}
+
+/**
+ * Assigns garrisoned archers clean spaced battlements along the expanded East & South-West curtain walls
+ * so they stand atop the 38px parapet walkway rather than inside courtyard rooftops.
+ */
+export function getWallArcherGridPos(index: number): {
+  gx: number;
+  gy: number;
+  onGateTower?: boolean;
+} {
+  const eastSlots: Array<{ gx: number; gy: number; onGateTower?: boolean }> = [
+    { gx: 34.48, gy: 23.5, onGateTower: true },
+    { gx: 34.48, gy: 26.5, onGateTower: true },
+    { gx: 34.36, gy: 18.5 },
+    { gx: 34.36, gy: 20.5 },
+    { gx: 34.36, gy: 22.5 },
+    { gx: 34.36, gy: 27.5 },
+    { gx: 34.36, gy: 29.5 },
+    { gx: 34.36, gy: 31.5 },
+    { gx: 32.5, gy: 34.36 },
+    { gx: 30.5, gy: 34.36 },
+    { gx: 28.5, gy: 34.36 },
+    { gx: 26.5, gy: 34.36 },
+  ];
+  if (index < eastSlots.length) {
+    return eastSlots[index];
+  }
+  const extra = index - eastSlots.length;
+  const swTiles = [33.5, 29.5, 25.5, 23.5, 21.5, 19.5, 17.5];
+  return {
+    gx: swTiles[extra % swTiles.length],
+    gy: 34.36,
+  };
 }
 
 /**
@@ -156,22 +241,120 @@ export function isoLocalToGrid(ix: number, iy: number): { gx: number; gy: number
   return { gx, gy };
 }
 
-export function getUnlockedBounds(stage: 1 | 2 | 3 | 4 = 1): { min: number; max: number } {
-  const size = stage === 1 ? 20 : stage === 2 ? 28 : stage === 3 ? 36 : 48;
-  const min = Math.floor((ISO_GRID_SIZE - size) / 2);
-  return { min, max: min + size - 1 };
+export function getUnlockedBounds(_stage: 1 | 2 | 3 | 4 = 4): { min: number; max: number } {
+  return { min: 0, max: ISO_GRID_SIZE - 1 };
 }
 
-export function buildIsoTerrainMap(stage: 1 | 2 | 3 | 4 = 1): IsoTerrainCell[] {
-  const bounds = getUnlockedBounds(stage);
+/**
+ * Projects a Castle (gx, gy) coordinate into World Map (dx, dy) offset around world.home.t
+ * such that screen North (-screenY) matches World North (-dy) and screen East (+screenX) matches World East (+dx).
+ */
+export function isoGridToWorldOffset(gx: number, gy: number): { dx: number; dy: number } {
+  const ux = gx - 24;
+  const uy = gy - 24;
+  return {
+    dx: (ux - uy) / 4.2,
+    dy: (ux + uy) / 4.2,
+  };
+}
+
+export function worldOffsetToIsoGrid(dx: number, dy: number): { gx: number; gy: number } {
+  return {
+    gx: Math.round(24 + 2.1 * (dx + dy)),
+    gy: Math.round(24 + 2.1 * (dy - dx)),
+  };
+}
+
+export function buildIsoTerrainMap(
+  _stage: 1 | 2 | 3 | 4 = 4,
+  world?: GeneratedWorld
+): IsoTerrainCell[] {
   const cells: IsoTerrainCell[] = [];
+  const resAnchorByKey = new Map<string, WorldResourceId>();
+
+  if (world) {
+    const hx = world.home.t.x;
+    const hy = world.home.t.y;
+    for (let dy = -11; dy <= 11; dy++) {
+      for (let dx = -11; dx <= 11; dx++) {
+        const wt = world.at(hx + dx, hy + dy);
+        if (!wt || !wt.res) continue;
+        const { gx, gy } = worldOffsetToIsoGrid(dx, dy);
+        if (gx < 0 || gy < 0 || gx >= ISO_GRID_SIZE || gy >= ISO_GRID_SIZE) continue;
+        if (
+          gx >= CITADEL_RING.minX &&
+          gx <= CITADEL_RING.maxX &&
+          gy >= CITADEL_RING.minY &&
+          gy <= CITADEL_RING.maxY
+        ) {
+          continue;
+        }
+        if (findBlueprintAtTile(gx, gy)) continue;
+        resAnchorByKey.set(`${gx},${gy}`, wt.res);
+      }
+    }
+  }
 
   for (let gy = 0; gy < ISO_GRID_SIZE; gy++) {
     for (let gx = 0; gx < ISO_GRID_SIZE; gx++) {
-      const unlocked =
-        gx >= bounds.min && gx <= bounds.max && gy >= bounds.min && gy <= bounds.max;
+      const unlocked = true;
 
       let kind: IsoTileKind = 'sand';
+      let worldShore = false;
+
+      if (world) {
+        const { dx, dy } = isoGridToWorldOffset(gx, gy);
+        const wx = Math.round(world.home.t.x + dx);
+        const wy = Math.round(world.home.t.y + dy);
+        const wt = world.at(wx, wy);
+        if (wt) {
+          worldShore = wt.shore;
+          if (!wt.land || wt.river) {
+            kind = 'water';
+          } else if (wt.b === 'mount') {
+            kind = 'mount';
+          } else if (wt.b === 'hill') {
+            kind = 'rock';
+          } else if (wt.b === 'forest') {
+            kind = 'forest';
+          } else if (wt.b === 'desert') {
+            kind = 'sand';
+          } else {
+            kind = 'fertile';
+          }
+        }
+      } else {
+        // Fallback default layout when called without a world instance
+        if (gy >= 7 && gy <= 12 && gx >= 17 && gx <= 31) kind = 'rock';
+        if (gx >= 7 && gx <= 12 && gy >= 17 && gy <= 31) kind = 'forest';
+        if (gx >= 36 && gx <= 40 && gy >= 15 && gy <= 22) kind = 'fertile';
+        if (gx >= 41 && gx <= 43 && gy >= 4 && gy <= 44) kind = 'water';
+      }
+
+      // Level dry flat plateau for the Citadel perimeter apron (12..36) and 1-tile aprons around outskirt buildings
+      const inWallApron = gx >= 12 && gx <= 36 && gy >= 12 && gy <= 36;
+      const nearOutskirts =
+        (gx >= 22 && gx <= 26 && gy >= 8 && gy <= 12) || // quarry_1 apron
+        (gx >= 8 && gx <= 12 && gy >= 22 && gy <= 26) || // lumber_1 apron
+        (gx >= 36 && gx <= 39 && gy >= 18 && gy <= 22) || // farm_1 apron
+        (gx >= 22 && gx <= 26 && gy >= 36 && gy <= 39); // market_1 apron
+      if ((inWallApron || nearOutskirts) && (kind === 'water' || kind === 'mount')) {
+        if (kind === 'mount') {
+          kind = 'rock';
+        } else if (gx >= 22 && gx <= 26 && gy >= 36 && gy <= 39) {
+          kind = 'sand';
+        } else if (gx >= 22 && gx <= 26 && gy >= 8 && gy <= 12) {
+          kind = 'rock';
+        } else {
+          kind = 'fertile';
+        }
+      }
+
+      // Preserve Stage-1 required terrain pads directly beneath outskirt blueprints
+      const bp = findBlueprintAtTile(gx, gy);
+      if (bp && bp.zone === 'outskirts' && bp.allowedTerrain && bp.allowedTerrain.length > 0) {
+        kind = bp.allowedTerrain[0];
+      }
 
       // Center Citadel Courtyard inside closed wall ring (18..30)
       if (
@@ -183,33 +366,22 @@ export function buildIsoTerrainMap(stage: 1 | 2 | 3 | 4 = 1): IsoTerrainCell[] {
         kind = 'courtyard';
       }
 
-      // North Rocky Outcrop (outside North wall, gy 11..17, gx 19..29)
-      if (gy >= 11 && gy <= 17 && gx >= 19 && gx <= 29) {
-        kind = 'rock';
-      }
-
-      // West Small Forest (outside West wall, gx 11..17, gy 19..29)
-      if (gx >= 11 && gx <= 17 && gy >= 19 && gy <= 29) {
-        kind = 'forest';
-      }
-
-      // East Fertile Farms & Winding River (outside East wall)
-      if (gx >= 32 && gx <= 36 && gy >= 15 && gy <= 22) {
-        kind = 'fertile';
-      }
-      if (gx >= 37 && gx <= 39 && gy >= 4 && gy <= 44) {
-        kind = 'water';
-      }
-
       // Clear Dirt Caravan & Siege Road exiting the 2-tile Gate straight to the map edge (gx=30..47, gy=24..25)
       if (
         gx >= CITADEL_RING.gateX &&
         (gy === CITADEL_RING.gateYStart || gy === CITADEL_RING.gateYEnd)
       ) {
-        kind = gx >= 37 && gx <= 39 ? 'bridge' : 'road';
+        kind = kind === 'water' ? 'bridge' : 'road';
       }
 
-      cells.push({ gx, gy, kind, unlocked });
+      cells.push({
+        gx,
+        gy,
+        kind,
+        unlocked,
+        worldRes: resAnchorByKey.get(`${gx},${gy}`) ?? null,
+        worldShore,
+      });
     }
   }
 
@@ -222,11 +394,11 @@ export function validateTilePlacement(
   if (!cell) {
     return { valid: false, reason: 'خارج حدود الخريطة' };
   }
-  if (!cell.unlocked) {
-    return { valid: false, reason: 'منطقة مقفولة بالضباب · تُفتح مع ترقية القلعة' };
-  }
   if (cell.kind === 'water') {
-    return { valid: false, reason: 'لا يمكن البناء فوق مياه النهر' };
+    return { valid: false, reason: 'لا يمكن البناء فوق مياه النهر أو البحر' };
+  }
+  if (cell.kind === 'mount') {
+    return { valid: false, reason: 'لا يمكن البناء فوق قمم الجبال المرتفعة' };
   }
   if (cell.kind === 'road' || cell.kind === 'bridge') {
     return { valid: false, reason: 'طريق القوافل والحصار يجب أن يبقى مفتوحاً' };

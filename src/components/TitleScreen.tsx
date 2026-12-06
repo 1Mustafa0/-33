@@ -3,11 +3,12 @@ import titleBackdrop from '../assets/images/title_citadel_backdrop_1796029831028
 import type { DifficultyLevel } from '../types/game';
 
 interface TitleScreenProps {
-  onStart: (difficulty: DifficultyLevel) => void;
+  onStart: (difficulty: DifficultyLevel, customSeed?: number) => void;
 }
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
   const [difficulty, setDifficulty] = useState<DifficultyLevel>('normal');
+  const [seedInput, setSeedInput] = useState<string>('');
   const [imgFailed, setImgFailed] = useState(false);
 
   return (
@@ -99,11 +100,34 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
           </div>
         </div>
 
+        {/* Optional World Seed */}
+        <div className="flex flex-col gap-1.5 max-w-md">
+          <label htmlFor="world-seed-input" className="text-xs text-[#B6A993]">
+            رقم العالم / البذرة (اختياري — اتركه فارغاً لعالم عشوائي جديد)
+          </label>
+          <input
+            id="world-seed-input"
+            type="number"
+            inputMode="numeric"
+            value={seedInput}
+            onChange={(e) => setSeedInput(e.target.value)}
+            placeholder="مثال: 12345 (تلقائي عشوائي)"
+            className="w-full py-2 px-3 rounded-lg bg-[#1D1916]/90 border border-[#D4A359]/25 text-sm font-num text-[#FFF8EB] placeholder:text-[#847764] focus:outline-none focus:border-[#D4A359]"
+          />
+        </div>
+
         {/* Primary Start CTA */}
         <div className="flex items-center gap-4 pt-2">
           <button
             type="button"
-            onClick={() => onStart(difficulty)}
+            onClick={() => {
+              const parsed = Number(seedInput.trim());
+              const customSeed =
+                seedInput.trim() && Number.isFinite(parsed) && parsed > 0
+                  ? Math.floor(parsed)
+                  : undefined;
+              onStart(difficulty, customSeed);
+            }}
             className="px-8 py-3.5 rounded-lg bg-[#D4A359] hover:bg-[#E2B46C] text-[#12100E] font-bold text-base transition-transform active:scale-[0.98] shadow-lg whitespace-nowrap shrink-0 cursor-pointer"
           >
             ابدأ الحملة

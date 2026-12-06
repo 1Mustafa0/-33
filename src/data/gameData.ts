@@ -23,6 +23,9 @@ export const SOLDIER_SPECS: Record<
     name: string;
     role: string;
     cost: Partial<Resources>;
+    weaponsRequired: number;
+    toolsRequired: number;
+    populationCost: number;
     trainTimeSec: number;
     hp: number;
     damage: number;
@@ -37,6 +40,9 @@ export const SOLDIER_SPECS: Record<
     name: GAME_BALANCE.soldiers.spearman.name,
     role: 'صد الاقتحامات والدفاع عن البوابة والثغرات',
     cost: GAME_BALANCE.soldiers.spearman.trainCost,
+    weaponsRequired: GAME_BALANCE.soldiers.spearman.weaponsRequired,
+    toolsRequired: GAME_BALANCE.soldiers.spearman.toolsRequired,
+    populationCost: GAME_BALANCE.soldiers.spearman.populationCost,
     trainTimeSec: 4,
     hp: GAME_BALANCE.soldiers.spearman.hp,
     damage: GAME_BALANCE.soldiers.spearman.attack,
@@ -50,6 +56,9 @@ export const SOLDIER_SPECS: Record<
     name: GAME_BALANCE.soldiers.archer.name,
     role: 'إطلاق السهام من الأبراج والأسوار بعيدة المدى',
     cost: GAME_BALANCE.soldiers.archer.trainCost,
+    weaponsRequired: GAME_BALANCE.soldiers.archer.weaponsRequired,
+    toolsRequired: GAME_BALANCE.soldiers.archer.toolsRequired,
+    populationCost: GAME_BALANCE.soldiers.archer.populationCost,
     trainTimeSec: 4.5,
     hp: GAME_BALANCE.soldiers.archer.hp,
     damage: GAME_BALANCE.soldiers.archer.attack,
@@ -63,6 +72,9 @@ export const SOLDIER_SPECS: Record<
     name: GAME_BALANCE.soldiers.cavalry.name,
     role: 'الإغارة خارج البوابة لتحطيم دكاكات الحصار',
     cost: GAME_BALANCE.soldiers.cavalry.trainCost,
+    weaponsRequired: GAME_BALANCE.soldiers.cavalry.weaponsRequired,
+    toolsRequired: GAME_BALANCE.soldiers.cavalry.toolsRequired,
+    populationCost: GAME_BALANCE.soldiers.cavalry.populationCost,
     trainTimeSec: 6.5,
     hp: GAME_BALANCE.soldiers.cavalry.hp,
     damage: GAME_BALANCE.soldiers.cavalry.attack,
@@ -76,6 +88,9 @@ export const SOLDIER_SPECS: Record<
     name: GAME_BALANCE.soldiers.engineer.name,
     role: 'ترميم الأسوار المتضررة تحت النار وتشغيل المنجنيق',
     cost: GAME_BALANCE.soldiers.engineer.trainCost,
+    weaponsRequired: GAME_BALANCE.soldiers.engineer.weaponsRequired,
+    toolsRequired: GAME_BALANCE.soldiers.engineer.toolsRequired,
+    populationCost: GAME_BALANCE.soldiers.engineer.populationCost,
     trainTimeSec: 5,
     hp: GAME_BALANCE.soldiers.engineer.hp,
     damage: GAME_BALANCE.soldiers.engineer.attack,
@@ -169,7 +184,7 @@ export const BUILDING_SPECS: Record<
   },
   forge: {
     name: 'المسبك والحدادة',
-    description: 'يصهر الحديد لصناعة الدروع والسيوف ورؤوس السهام.',
+    description: 'يصهر الحديد ويصنع السيوف والأدوات الحرفية ويودعها في مخزن الأدوات وعربات النقل.',
     baseCost: { stone: 50, wood: 35, gold: 45 },
     baseHp: 360,
     maxLevel: 4,

@@ -116,16 +116,40 @@ export const DiplomacyModal: React.FC<DiplomacyModalProps> = ({
         }),
       });
 
-      const data = await res.json();
+      const rawBody = await res.text();
+      let data: { error?: string } & Record<string, unknown> = {};
+      try {
+        data = rawBody ? JSON.parse(rawBody) : {};
+      } catch {
+        data = {};
+      }
       if (!res.ok) {
+        if (res.status === 504) {
+          throw new Error(
+            data.error ||
+              'تأخر رد البلاط الملكي بسبب ضغط مؤقت على الخادم (504). يرجى المحاولة مرة أخرى.'
+          );
+        }
         throw new Error(data.error || 'تعذر وصول الرسالة إلى البلاط الملكي.');
       }
 
-      onApplyDiplomacyResult(kingdom.id, trimmed, data);
+      onApplyDiplomacyResult(kingdom.id, trimmed, data as Parameters<typeof onApplyDiplomacyResult>[2]);
       setLastAttempt(null);
     } catch (err) {
       const raw = err instanceof Error ? err.message : '';
-      if (raw.includes('503') || raw.toLowerCase().includes('unavailable') || raw.toLowerCase().includes('high demand')) {
+      const lower = raw.toLowerCase();
+      if (
+        raw.includes('504') ||
+        lower.includes('deadline_exceeded') ||
+        lower.includes('deadline expired') ||
+        lower.includes('timeout')
+      ) {
+        setErrorMsg('تأخر رد البلاط الملكي بسبب ضغط مؤقت على الخادم. اضغط إعادة المحاولة.');
+      } else if (
+        raw.includes('503') ||
+        lower.includes('unavailable') ||
+        lower.includes('high demand')
+      ) {
         setErrorMsg('يشهد البلاط الملكي ضغطاً مؤقتاً الآن. اضغط إعادة المحاولة بعد لحظة.');
       } else {
         setErrorMsg(raw || 'حدث خطأ أثناء الاتصال بالدبلوماسي.');

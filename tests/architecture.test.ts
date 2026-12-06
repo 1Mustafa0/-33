@@ -7,7 +7,16 @@ import {
   getStructureBlueprintInfo,
   validateEngineeringBlueprints,
 } from '../src/config/architecture';
-import { buildClosedWallRing, buildIsoTerrainMap, findBlueprintAtTile } from '../src/engine/isoGrid';
+import {
+  buildClosedWallRing,
+  buildIsoTerrainMap,
+  CITADEL_RING,
+  DEFENSE_EMPLACEMENT_SLOTS,
+  findBlueprintAtTile,
+  getWallArcherGridPos,
+  simPointToIsoGrid,
+} from '../src/engine/isoGrid';
+import { createInitialGameState } from '../src/engine/simulation';
 import {
   FARM_PATH_TO_STORAGE,
   FORGE_TO_FURNACE_PATH,
@@ -90,9 +99,56 @@ assert.equal(keepInfo.areaSqM, 144);
 assert.equal(keepInfo.heightMeters, 14.4);
 assert.equal(getBlueprintTiles(STAGE1_BLUEPRINTS.keep_main).length, 9);
 
+// 6. Verify combat units stand strictly on open streets or wall battlements (never inside roofs)
+const initialGame = createInitialGameState('normal');
+let aIdx = 0;
+for (const u of initialGame.units) {
+  if (u.unitClass === 'archer') {
+    const perch = getWallArcherGridPos(aIdx++);
+    const tx = Math.floor(perch.gx);
+    const ty = Math.floor(perch.gy);
+    assert.ok(
+      tx === CITADEL_RING.maxX || ty === CITADEL_RING.maxY,
+      `Archer perch (${perch.gx},${perch.gy}) must sit atop perimeter curtain wall`
+    );
+  } else {
+    const pos = simPointToIsoGrid(u.x, u.y);
+    const tx = Math.floor(pos.gx);
+    const ty = Math.floor(pos.gy);
+    const hitBp = findBlueprintAtTile(tx, ty);
+    assert.equal(
+      hitBp,
+      null,
+      `Unit ${u.unitClass} (${pos.gx.toFixed(2)},${pos.gy.toFixed(2)}) overlaps building ${hitBp?.id}`
+    );
+  }
+}
+
+// 7. Verify 2D corner towers, elevated wall emplacements & Keep-level territory expansion
+assert.ok(wallRing.some((w) => w.kind === 'corner' && w.structureId === 'tower_sw'));
+assert.ok(wallRing.some((w) => w.kind === 'corner' && w.structureId === 'tower_se'));
+assert.ok(DEFENSE_EMPLACEMENT_SLOTS.mangonel_west && DEFENSE_EMPLACEMENT_SLOTS.mangonel_east);
+assert.ok(DEFENSE_EMPLACEMENT_SLOTS.oil_gate);
+assert.ok(getStructureBlueprintInfo('mangonel_west'));
+assert.ok(getStructureBlueprintInfo('oil_gate'));
+assert.equal(terrainCells.length, 48 * 48);
+assert.equal(terrainCells.every((c) => c.unlocked), true, 'All castle terrain tiles must be visible without fog locking');
+assert.equal(CITADEL_RING.minX, 14);
+assert.equal(CITADEL_RING.maxX, 34);
+assert.equal(CITADEL_RING.gateX, 34);
+for (let hi = 1; hi <= 14; hi++) {
+  const hBp = STAGE1_BLUEPRINTS[`house_${hi}`];
+  assert.ok(hBp, `Missing residential house blueprint house_${hi}`);
+  assert.ok(
+    hBp.minGx >= 15 && hBp.minGx + hBp.w - 1 <= 33 && hBp.minGy >= 15 && hBp.minGy + hBp.h - 1 <= 33,
+    `house_${hi} must sit inside expanded 19x19 courtyard [15..33]`
+  );
+}
+
 console.log('ARCHITECTURE_TEST_PASS', {
   blueprintsCount: Object.keys(STAGE1_BLUEPRINTS).length,
   keepHeightM: keepInfo.heightMeters,
   wallDeckPx: CASTLE_ENGINEERING.elevationsPx.curtainWallDeck,
   humanPx: CASTLE_ENGINEERING.humanHeightPx,
+  archerPerchesChecked: aIdx,
 });
