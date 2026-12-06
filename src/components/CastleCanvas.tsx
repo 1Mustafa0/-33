@@ -1746,32 +1746,36 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       />
 
       {/* Smooth Camera Zoom & Return to Castle Controls */}
-      <div className="command-panel-surface pointer-events-auto absolute bottom-3 right-3 z-20 flex items-center gap-1.5 p-1.5 rounded-xl border border-[#D4A359]/30 max-w-[calc(100%-24px)]">
+      <div
+        className="ctl-dock pointer-events-auto absolute bottom-3 right-3 z-20 max-w-[calc(100%-24px)]"
+        role="group"
+        aria-label="التحكم في الكاميرا"
+      >
         <button
           type="button"
           onClick={handleRecenter}
           title="الرجوع إلى القلعة"
-          className="command-btn-dark flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap"
+          aria-label="الرجوع إلى القلعة"
+          className="ctl command-btn-dark"
         >
-          <LocateFixed className="w-3.5 h-3.5 text-[#E2B46C]" />
-          <span>الرجوع إلى القلعة</span>
+          <LocateFixed className="w-4 h-4 text-[#E2B46C]" />
+          <span className="hidden sm:inline">القلعة</span>
         </button>
+
+        <span className="ctl-dock-sep" aria-hidden="true" />
 
         <button
           ref={zoomOutBtnRef}
           type="button"
           onClick={() => stepButtonZoom(-1)}
           aria-label="تصغير"
-          className="command-btn-dark p-1.5 rounded-lg disabled:opacity-40 cursor-pointer"
+          title="تصغير"
+          className="ctl ctl-icon command-btn-dark"
         >
-          <ZoomOut className="w-3.5 h-3.5" />
+          <ZoomOut className="w-4 h-4" />
         </button>
 
-        <span
-          ref={zoomLabelRef}
-          dir="ltr"
-          className="font-num text-[11px] text-[#D8CEBE] px-1.5 whitespace-nowrap"
-        >
+        <span ref={zoomLabelRef} dir="ltr" className="ctl-readout" aria-live="off">
           100%
         </span>
 
@@ -1780,9 +1784,10 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
           type="button"
           onClick={() => stepButtonZoom(1)}
           aria-label="تكبير"
-          className="command-btn-dark p-1.5 rounded-lg disabled:opacity-40 cursor-pointer"
+          title="تكبير"
+          className="ctl ctl-icon command-btn-dark"
         >
-          <ZoomIn className="w-3.5 h-3.5" />
+          <ZoomIn className="w-4 h-4" />
         </button>
       </div>
     </div>

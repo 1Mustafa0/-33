@@ -1037,29 +1037,23 @@ export default function App() {
 
             {/* Left Cluster: View Switcher, Diplomacy Quick Open & Game Controls */}
             <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2 max-w-full">
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0E0B09] border border-[#D4A359]/22">
+              <div className="ctl-seg" role="group" aria-label="تبديل العرض">
                 <button
                   type="button"
                   onClick={() => switchView('CASTLE')}
-                  className={`flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold cursor-pointer whitespace-nowrap transition-all ${
-                    state.activeView === 'CASTLE'
-                      ? 'command-btn-gold font-bold'
-                      : 'text-[#B6A993] hover:text-[#FFF8EB]'
-                  }`}
+                  aria-pressed={state.activeView === 'CASTLE'}
+                  className={`ctl-seg-item ${state.activeView === 'CASTLE' ? 'is-active' : ''}`}
                 >
-                  <Castle className="w-3.5 h-3.5" />
+                  <Castle className="w-4 h-4" />
                   <span>القلعة</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => switchView('WORLD_MAP')}
-                  className={`flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-semibold cursor-pointer whitespace-nowrap transition-all ${
-                    state.activeView === 'WORLD_MAP'
-                      ? 'command-btn-gold font-bold'
-                      : 'text-[#B6A993] hover:text-[#FFF8EB]'
-                  }`}
+                  aria-pressed={state.activeView === 'WORLD_MAP'}
+                  className={`ctl-seg-item ${state.activeView === 'WORLD_MAP' ? 'is-active' : ''}`}
                 >
-                  <MapIcon className="w-3.5 h-3.5" />
+                  <MapIcon className="w-4 h-4" />
                   <span>الخريطة</span>
                 </button>
               </div>
@@ -1067,15 +1061,15 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => handleOpenAttackCampaign()}
-                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                className={`ctl ${
                   state.activeCampaign?.phase === 'awaiting_decision'
-                    ? 'bg-[#1F5AA6] hover:bg-[#2563EB] border-[#FBBF24] text-[#FFF8EB] motion-safe:animate-pulse'
+                    ? 'bg-[#1F5AA6] hover:bg-[#2563EB] border border-[#FBBF24] text-[#FFF8EB] motion-safe:animate-pulse'
                     : state.activeCampaign
                     ? 'command-btn-crimson motion-safe:animate-pulse'
                     : 'command-btn-crimson'
                 }`}
               >
-                <Swords className="w-3.5 h-3.5 text-[#FECACA]" />
+                <Swords className="w-4 h-4 text-[#FECACA]" />
                 <span>
                   {state.activeCampaign
                     ? state.activeCampaign.phase === 'awaiting_decision'
@@ -1092,21 +1086,58 @@ export default function App() {
                 onClick={() =>
                   setDiplomacyKingdomId(state.selectedKingdomId ?? state.kingdoms[0].id)
                 }
-                className="command-btn-dark flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold cursor-pointer whitespace-nowrap"
+                className="ctl command-btn-dark"
               >
-                <MessageSquare className="w-3.5 h-3.5 text-[#E2B46C]" />
+                <MessageSquare className="w-4 h-4 text-[#E2B46C]" />
                 <span>الدبلوماسية</span>
               </button>
 
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0E0B09] border border-[#D4A359]/20">
+              {/* Time & session controls: play/pause, speed, then save / load / sound */}
+              <div className="ctl-seg items-center" role="group" aria-label="التحكم في الزمن والحفظ">
+                <button
+                  type="button"
+                  onClick={() => {
+                    state.phase = state.phase === 'PLAYING' ? 'PAUSED' : 'PLAYING';
+                    forceSyncUI();
+                  }}
+                  aria-label={state.phase === 'PLAYING' ? 'إيقاف مؤقت' : 'استئناف'}
+                  title={state.phase === 'PLAYING' ? 'إيقاف مؤقت' : 'استئناف اللعب'}
+                  className={`ctl-seg-item is-icon ${state.phase === 'PLAYING' ? '' : 'is-active'}`}
+                >
+                  {state.phase === 'PLAYING' ? (
+                    <Pause className="w-4 h-4" />
+                  ) : (
+                    <Play className="w-4 h-4" />
+                  )}
+                </button>
+
+                {([1, 2] as const).map((speed) => (
+                  <button
+                    key={speed}
+                    type="button"
+                    onClick={() => {
+                      simSpeedRef.current = speed;
+                      setSimSpeed(speed);
+                    }}
+                    aria-pressed={simSpeed === speed}
+                    aria-label={`سرعة الزمن ${speed}×`}
+                    title={`سرعة المحاكاة ${speed}×`}
+                    className={`ctl-seg-item font-num ${simSpeed === speed ? 'is-active' : ''}`}
+                  >
+                    <span dir="ltr">{speed}×</span>
+                  </button>
+                ))}
+
+                <span className="ctl-dock-sep" aria-hidden="true" />
+
                 <button
                   type="button"
                   onClick={handleSaveGame}
                   aria-label="حفظ اللعبة"
                   title="حفظ التقدم"
-                  className="p-1.5 rounded-lg text-[#C8BCA8] hover:text-[#FFF8EB] hover:bg-[#241D17] cursor-pointer transition-colors"
+                  className="ctl-seg-item is-icon"
                 >
-                  <Save className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <Save className="w-4 h-4" />
                 </button>
 
                 <button
@@ -1114,9 +1145,9 @@ export default function App() {
                   onClick={handleLoadGame}
                   aria-label="استرجاع الحفظ"
                   title="استرجاع آخر حفظ"
-                  className="p-1.5 rounded-lg text-[#C8BCA8] hover:text-[#FFF8EB] hover:bg-[#241D17] cursor-pointer hidden sm:inline-flex transition-colors"
+                  className="ctl-seg-item is-icon"
                 >
-                  <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <RotateCcw className="w-4 h-4" />
                 </button>
 
                 <button
@@ -1125,48 +1156,12 @@ export default function App() {
                     soundEngine.muted = !muted;
                     setMuted(!muted);
                   }}
+                  aria-pressed={muted}
                   aria-label={muted ? 'تشغيل الصوت' : 'كتم الصوت'}
-                  className="p-1.5 rounded-lg text-[#C8BCA8] hover:text-[#FFF8EB] hover:bg-[#241D17] cursor-pointer transition-colors"
+                  title={muted ? 'تشغيل الصوت' : 'كتم الصوت'}
+                  className="ctl-seg-item is-icon"
                 >
-                  {muted ? (
-                    <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  ) : (
-                    <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next: 1 | 2 = simSpeed === 1 ? 2 : 1;
-                    simSpeedRef.current = next;
-                    setSimSpeed(next);
-                  }}
-                  aria-label={simSpeed === 1 ? 'تسريع الزمن 2x' : 'إرجاع الزمن 1x'}
-                  title="تبديل سرعة المحاكاة (1× / 2×)"
-                  className={`px-2 py-1 rounded-lg text-[11px] sm:text-xs font-num font-bold cursor-pointer whitespace-nowrap transition-all ${
-                    simSpeed === 2
-                      ? 'command-btn-gold'
-                      : 'text-[#D8CEBE] hover:text-[#FFF8EB] hover:bg-[#241D17]'
-                  }`}
-                >
-                  <span dir="ltr">{simSpeed}×</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    state.phase = state.phase === 'PLAYING' ? 'PAUSED' : 'PLAYING';
-                    forceSyncUI();
-                  }}
-                  aria-label={state.phase === 'PLAYING' ? 'إيقاف مؤقت' : 'استئناف'}
-                  className="p-1.5 rounded-lg text-[#C8BCA8] hover:text-[#FFF8EB] hover:bg-[#241D17] cursor-pointer transition-colors"
-                >
-                  {state.phase === 'PLAYING' ? (
-                    <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  ) : (
-                    <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  )}
+                  {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
                 </button>
               </div>
             </div>
@@ -1271,7 +1266,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={handleOrderEvacuation}
-                            className="px-2.5 py-1.5 rounded bg-[#B45309] hover:bg-[#D97706] text-[#FFF8EB] text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                            className="ctl ctl-sm ctl-amber"
                           >
                             {state.evacuationOrdered
                               ? 'إلغاء النفير وعودة السكان'
@@ -1279,7 +1274,7 @@ export default function App() {
                           </button>
                         )}
 
-                        <div className="flex items-center gap-1 bg-[#120F0C] p-0.5 rounded border border-[#D4A359]/20">
+                        <div className="ctl-seg" role="group" aria-label="وضع البوابة">
                           {(
                             [
                               ['auto', 'تلقائي'],
@@ -1291,12 +1286,11 @@ export default function App() {
                               key={mode}
                               type="button"
                               onClick={() => handleSetGateMode(mode)}
-                              className={`px-2 py-1 rounded text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
+                              aria-pressed={state.gateEmergencyMode === mode}
+                              className={`ctl-seg-item ${
                                 state.gateEmergencyMode === mode
-                                  ? mode === 'sealed'
-                                    ? 'bg-[#9E2A2B] text-[#FFF8EB]'
-                                    : 'bg-[#D4A359] text-[#12100E]'
-                                  : 'text-[#B6A993] hover:text-[#FFF8EB]'
+                                  ? `is-active ${mode === 'sealed' ? 'is-danger' : ''}`
+                                  : ''
                               }`}
                             >
                               {label}
@@ -1329,7 +1323,7 @@ export default function App() {
                       type="button"
                       onClick={handleBuildHouse}
                       disabled={!canAfford(state.resources, GAME_BALANCE.demographics.houseBuildCost)}
-                      className="px-2.5 py-1.5 rounded-lg bg-[#D97706] hover:bg-[#F59E0B] disabled:opacity-45 text-[#12100E] font-bold text-[11px] cursor-pointer whitespace-nowrap shrink-0"
+                      className="ctl ctl-sm ctl-amber shrink-0"
                     >
                       بناء بيت #{housingSummary.builtHouses + 1}
                     </button>
@@ -1353,14 +1347,17 @@ export default function App() {
 
               {/* World Map Quick Kingdom Action Bar (contained strictly inside <main>, clear of sidebars & zoom bar) */}
               {state.activeView === 'WORLD_MAP' && (
-                <div className="pointer-events-auto absolute bottom-3 right-3 z-20 flex flex-wrap items-center gap-2 p-2 rounded-xl bg-[#181411]/95 border border-[#D4A359]/35 shadow-2xl max-w-[calc(100%-175px)]">
-                  <div className="text-xs px-1">
+                <div className="ctl-dock pointer-events-auto absolute bottom-3 right-3 z-20 flex-wrap gap-2 max-w-[calc(100%-175px)]">
+                  <div className="text-xs px-2">
                     <span className="text-[#A89B86]">الوجهة: </span>
-                    <strong className="text-[#FFF8EB] font-display">{selectedKingdomObj.name}</strong>
+                    <strong className="text-[#FFF8EB] font-display text-sm">
+                      {selectedKingdomObj.name}
+                    </strong>
                   </div>
+                  <span className="ctl-dock-sep hidden sm:block" aria-hidden="true" />
                   {selectedKingdomObj.occupied ? (
-                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#102542] border border-[#3B82F6]/45 text-xs font-bold text-[#93C5FD] whitespace-nowrap">
-                      <Crown className="w-3.5 h-3.5 text-[#60A5FA]" />
+                    <div className="flex items-center gap-1.5 px-3 min-h-9 rounded-[10px] bg-[#102542] border border-[#3B82F6]/45 text-xs font-bold text-[#93C5FD]">
+                      <Crown className="w-4 h-4 text-[#60A5FA] shrink-0" />
                       <span>
                         قلعة محتلة تابعة لرايتك (حامية {selectedKingdomObj.garrisonAssigned ?? 0})
                       </span>
@@ -1370,17 +1367,17 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => handleOpenAttackCampaign(selectedKingdomObj.id)}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#9E2A2B] hover:bg-[#B83234] text-xs font-bold text-[#FFF8EB] cursor-pointer whitespace-nowrap"
+                        className="ctl command-btn-crimson"
                       >
-                        <Swords className="w-3.5 h-3.5" />
+                        <Swords className="w-4 h-4" />
                         <span>مهاجمة القلعة بالجيش</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setDiplomacyKingdomId(selectedKingdomObj.id)}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#D4A359] hover:bg-[#E2B46C] text-xs font-bold text-[#12100E] cursor-pointer whitespace-nowrap"
+                        className="ctl command-btn-gold"
                       >
-                        <MessageSquare className="w-3.5 h-3.5" />
+                        <MessageSquare className="w-4 h-4" />
                         <span>مفاوضة الملك</span>
                       </button>
                     </>

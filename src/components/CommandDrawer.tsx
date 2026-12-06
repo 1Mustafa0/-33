@@ -236,7 +236,8 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
         <button
           type="button"
           onClick={onToggleCollapsed}
-          className="command-panel-surface flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-[#D4A359]/35 text-xs font-semibold text-[#FFF8EB] hover:border-[#D4A359]/70 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A359]"
+          aria-label="فتح ديوان القيادة"
+          className="ctl command-panel-surface border border-[#D4A359]/35 text-[#FFF8EB] hover:border-[#D4A359]/70"
         >
           <Crown className="w-4 h-4 text-[#E2B46C]" />
           <span className="font-display text-sm">ديوان القيادة</span>
@@ -304,7 +305,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
             onClick={onToggleCollapsed}
             aria-label="طي لوحة القيادة"
             title="طي ديوان القيادة"
-            className="p-1.5 rounded-lg text-[#B6A993] hover:text-[#FFF8EB] hover:bg-[#26201B] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A359]"
+            className="ctl ctl-sm ctl-icon ctl-ghost"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -313,7 +314,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
 
       {/* Tactile 4-Tab Segmented Navigation */}
       <div className="px-2.5 py-2 bg-[#14110E] border-b border-[#D4A359]/18">
-        <div className="grid grid-cols-4 gap-1 bg-[#0E0B09] p-1 rounded-xl border border-[#D4A359]/18">
+        <div className="ctl-seg ctl-seg-fill" role="tablist" aria-label="أقسام ديوان القيادة">
           {(
             [
               ['structure', 'التحصين', Hammer],
@@ -327,14 +328,12 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
               <button
                 key={tabKey}
                 type="button"
+                role="tab"
+                aria-selected={isActive}
                 onClick={() => onChangeTab(tabKey)}
-                className={`py-1.5 px-1.5 rounded-lg text-[11px] sm:text-xs font-medium flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A359] ${
-                  isActive
-                    ? 'command-btn-gold font-bold'
-                    : 'text-[#B6A993] hover:text-[#FFF8EB] hover:bg-[#211C17]'
-                }`}
+                className={`ctl-seg-item ${isActive ? 'is-active' : ''}`}
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <Icon className="w-4 h-4 shrink-0" />
                 <span>{label}</span>
               </button>
             );
@@ -464,7 +463,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-1 bg-[#100D0B] p-1 rounded-lg border border-[#D4A359]/15">
+                      <div className="ctl-seg ctl-seg-fill" role="group" aria-label="وضع البوابة">
                         {(
                           [
                             ['auto', 'تلقائي'],
@@ -476,12 +475,11 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                             key={mode}
                             type="button"
                             onClick={() => onSetGateMode(mode)}
-                            className={`py-1.5 px-1 rounded-md text-[11px] font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+                            aria-pressed={state.gateEmergencyMode === mode}
+                            className={`ctl-seg-item ${
                               state.gateEmergencyMode === mode
-                                ? mode === 'sealed'
-                                  ? 'command-btn-crimson'
-                                  : 'command-btn-gold'
-                                : 'text-[#B6A993] hover:text-[#FFF8EB]'
+                                ? `is-active ${mode === 'sealed' ? 'is-danger' : ''}`
+                                : ''
                             }`}
                           >
                             {label}
@@ -492,11 +490,8 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                       <button
                         type="button"
                         onClick={onOrderEvacuation}
-                        className={`w-full py-2 px-3 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
-                          state.evacuationOrdered
-                            ? 'bg-[#78350F]/65 border-[#F59E0B]/50 text-[#FDE68A]'
-                            : 'bg-[#B45309] hover:bg-[#D97706] border-[#FBBF24]/50 text-[#FFF8EB]'
-                        }`}
+                        aria-pressed={state.evacuationOrdered}
+                        className={`ctl ctl-block ctl-amber ${state.evacuationOrdered ? 'is-on' : ''}`}
                       >
                         {state.evacuationOrdered
                           ? state.units.some((u) => u.faction === 'enemy' && u.hp > 0)
@@ -577,30 +572,32 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                           </div>
                           <div className="flex items-center justify-between pt-1">
                             <div className="text-xs text-[#D8CEBE]">
-                              العمال:{' '}
-                              <span className="font-num font-bold text-[#FFF8EB]">
-                                {selectedStruct.workersAssigned}/{capacity}
-                              </span>
-                              <span className="text-[11px] text-[#9D907B] mr-2">
-                                · متاح {freeWorkers}
+                              العمال
+                              <span className="block text-[11px] text-[#9D907B] mt-0.5">
+                                متاح <span className="font-num">{freeWorkers}</span>
                               </span>
                             </div>
-                            <div className="flex items-center gap-1.5">
+                            <div className="ctl-stepper" role="group" aria-label="تعيين العمال">
                               <button
                                 type="button"
                                 onClick={() => onAdjustWorkers(selectedStruct.id, -1)}
                                 disabled={selectedStruct.workersAssigned <= 0}
-                                className="command-btn-dark p-1.5 rounded-lg disabled:opacity-40 cursor-pointer"
+                                aria-label="سحب عامل"
+                                title="سحب عامل"
                               >
-                                <Minus className="w-3.5 h-3.5" />
+                                <Minus className="w-4 h-4" />
                               </button>
+                              <output aria-live="polite">
+                                {selectedStruct.workersAssigned}/{capacity}
+                              </output>
                               <button
                                 type="button"
                                 onClick={() => onAdjustWorkers(selectedStruct.id, 1)}
                                 disabled={plusDisabled}
-                                className="command-btn-dark p-1.5 rounded-lg disabled:opacity-40 cursor-pointer"
+                                aria-label="تعيين عامل"
+                                title="تعيين عامل"
                               >
-                                <Plus className="w-3.5 h-3.5" />
+                                <Plus className="w-4 h-4" />
                               </button>
                             </div>
                           </div>
@@ -618,7 +615,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectStructure('storage_yard')}
-                          className="text-[11px] text-[#C8BCA8] hover:text-[#FFF8EB] underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                          className="ctl-focus text-[11px] text-[#C8BCA8] hover:text-[#FFF8EB] underline underline-offset-4 cursor-pointer whitespace-nowrap rounded"
                         >
                           خزن الموارد
                         </button>
@@ -690,7 +687,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                           type="button"
                           onClick={() => onBuildOrUpgrade(selectedStruct.id)}
                           disabled={!affordable}
-                          className="command-btn-gold w-full py-2.5 px-4 rounded-xl disabled:opacity-45 font-bold text-xs flex flex-col items-center gap-0.5 cursor-pointer disabled:cursor-not-allowed"
+                          className="ctl ctl-block ctl-wrap command-btn-gold flex-col"
                         >
                           <span>
                             {selectedStruct.built
@@ -715,7 +712,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                           type="button"
                           onClick={() => onRepairStructure(selectedStruct.id)}
                           disabled={!affordable}
-                          className="command-btn-dark w-full py-2 px-4 rounded-xl disabled:opacity-45 font-medium text-xs flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
+                          className="ctl ctl-block ctl-wrap command-btn-dark"
                         >
                           <Wrench className="w-3.5 h-3.5 text-[#E2B46C]" />
                           <span>ترميم فوري ({formatCostText(rCost)})</span>
@@ -806,7 +803,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onSelectStructure(bay.sourceBuildingId)}
-                                className="font-medium text-[#EDE6D8] hover:text-[#FBBF24] transition-colors text-right cursor-pointer"
+                                className="ctl-focus font-medium text-[#EDE6D8] hover:text-[#FBBF24] transition-colors text-right cursor-pointer rounded"
                               >
                                 {bay.bayNameAr}
                               </button>
@@ -857,7 +854,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectStructure(route.facilityId)}
-                          className="truncate text-right hover:text-[#FBBF24] cursor-pointer"
+                          className="ctl-focus truncate text-right hover:text-[#FBBF24] cursor-pointer rounded"
                         >
                           {route.routeNameAr} ·{' '}
                           <span className="text-[#9D907B]">{route.unitLabelAr}</span>
@@ -887,18 +884,18 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectStructure('forge_1')}
-                          className="command-btn-dark py-2 px-3 rounded-xl font-medium text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          className="ctl ctl-block command-btn-dark"
                         >
-                          <Hammer className="w-3.5 h-3.5 text-[#E2B46C]" />
+                          <Hammer className="w-4 h-4 text-[#E2B46C]" />
                           <span>فتح المسبك</span>
                         </button>
                         {lowestBay && (
                           <button
                             type="button"
                             onClick={() => onSelectStructure(lowestBay.sourceBuildingId)}
-                            className="command-btn-dark py-2 px-3 rounded-xl font-medium text-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                            className="ctl ctl-block command-btn-dark"
                           >
-                            <ArrowLeftRight className="w-3.5 h-3.5 text-[#E2B46C]" />
+                            <ArrowLeftRight className="w-4 h-4 text-[#E2B46C]" />
                             <span>تفقد {RESOURCE_LABELS[lowestBay.resourceKey]}</span>
                           </button>
                         )}
@@ -1026,7 +1023,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                         key={sid}
                         type="button"
                         onClick={() => onSelectStructure(sid)}
-                        className="command-btn-dark py-1.5 px-1 rounded-lg text-[11px] font-medium text-center cursor-pointer"
+                        className="ctl ctl-sm command-btn-dark"
                       >
                         {label}
                       </button>
@@ -1037,14 +1034,13 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
             </div>
 
             {/* Clean Sub-View Switcher inside Structure Tab to Avoid Long Cluttered Scrolls */}
-            <div className="grid grid-cols-2 gap-1 bg-[#100D0B] p-1 rounded-xl border border-[#D4A359]/15">
+            <div className="ctl-seg ctl-seg-fill" role="group" aria-label="عرض الدرج">
               <button
                 type="button"
                 onClick={() => setStructureSubView('buildings')}
-                className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
-                  structureSubView === 'buildings'
-                    ? 'bg-[#2B231B] text-[#FFF8EB] border border-[#D4A359]/35'
-                    : 'text-[#A89B86] hover:text-[#FFF8EB]'
+                aria-pressed={structureSubView === 'buildings'}
+                className={`ctl-seg-item ${
+                  structureSubView === 'buildings' ? 'is-active is-soft' : ''
                 }`}
               >
                 منشآت القلعة والتحصين
@@ -1052,12 +1048,13 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => setStructureSubView('families')}
-                className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
+                aria-pressed={structureSubView === 'families'}
+                className={`ctl-seg-item ${
                   structureSubView === 'families'
-                    ? 'bg-[#2B231B] text-[#FFF8EB] border border-[#D4A359]/35'
+                    ? 'is-active is-soft'
                     : housingSummary.needsNewHouse
-                    ? 'text-[#FCD34D] hover:text-[#FFF8EB]'
-                    : 'text-[#A89B86] hover:text-[#FFF8EB]'
+                    ? 'is-warn'
+                    : ''
                 }`}
               >
                 الرعية والبيوت
@@ -1105,7 +1102,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                             key={s.id}
                             type="button"
                             onClick={() => onSelectStructure(s.id)}
-                            className={`text-right px-2.5 py-2 rounded-xl border text-xs flex flex-col gap-1 transition-all cursor-pointer ${
+                            className={`ctl-focus text-right px-2.5 py-2 rounded-xl border text-xs flex flex-col gap-1 transition-all cursor-pointer ${
                               active
                                 ? 'bg-[#2C231A] border-[#D4A359]/65 text-[#FFF8EB]'
                                 : 'bg-[#1A1612] border-[#D4A359]/16 text-[#D8CEBE] hover:border-[#D4A359]/40'
@@ -1143,7 +1140,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectStructure('storage_yard')}
-                      className={`text-right px-2.5 py-2 rounded-xl border text-xs flex flex-col gap-1 transition-all cursor-pointer ${
+                      className={`ctl-focus text-right px-2.5 py-2 rounded-xl border text-xs flex flex-col gap-1 transition-all cursor-pointer ${
                         isStorageYardSelected
                           ? 'bg-[#2C231A] border-[#D4A359]/65 text-[#FFF8EB]'
                           : 'bg-[#1A1612] border-[#D4A359]/16 text-[#D8CEBE] hover:border-[#D4A359]/40'
@@ -1197,7 +1194,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                             key={s.id}
                             type="button"
                             onClick={() => onSelectStructure(s.id)}
-                            className={`text-right px-2.5 py-2 rounded-xl border text-xs flex flex-col gap-1 transition-all cursor-pointer ${
+                            className={`ctl-focus text-right px-2.5 py-2 rounded-xl border text-xs flex flex-col gap-1 transition-all cursor-pointer ${
                               active
                                 ? 'bg-[#2C231A] border-[#D4A359]/65 text-[#FFF8EB]'
                                 : 'bg-[#1A1612] border-[#D4A359]/16 text-[#D8CEBE] hover:border-[#D4A359]/40'
@@ -1285,7 +1282,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                       type="button"
                       onClick={onBuildHouse}
                       disabled={!canAffordHouse}
-                      className={`w-full py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-between gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                      className={`ctl ctl-block ctl-between ctl-wrap ${
                         housingSummary.needsNewHouse ? 'command-btn-gold' : 'command-btn-dark'
                       }`}
                     >
@@ -1361,37 +1358,28 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
 
                 {/* Families Split List */}
                 <div className="flex flex-col gap-2">
-                  <div className="grid grid-cols-3 gap-1 bg-[#100D0B] p-1 rounded-lg border border-[#D4A359]/15 text-[11px]">
+                  <div className="ctl-seg ctl-seg-fill" role="group" aria-label="تصفية العائلات">
                     <button
                       type="button"
                       onClick={() => setFamilyViewFilter('all')}
-                      className={`py-1 rounded-md cursor-pointer font-semibold ${
-                        familyViewFilter === 'all'
-                          ? 'command-btn-gold'
-                          : 'text-[#B6A993] hover:text-[#FFF8EB]'
-                      }`}
+                      aria-pressed={familyViewFilter === 'all'}
+                      className={`ctl-seg-item ${familyViewFilter === 'all' ? 'is-active' : ''}`}
                     >
                       الكل ({housingSummary.totalPopulationWithRoyals})
                     </button>
                     <button
                       type="button"
                       onClick={() => setFamilyViewFilter('royal')}
-                      className={`py-1 rounded-md cursor-pointer font-semibold ${
-                        familyViewFilter === 'royal'
-                          ? 'command-btn-gold'
-                          : 'text-[#B6A993] hover:text-[#FFF8EB]'
-                      }`}
+                      aria-pressed={familyViewFilter === 'royal'}
+                      className={`ctl-seg-item ${familyViewFilter === 'royal' ? 'is-active' : ''}`}
                     >
                       الحاكمة ({housingSummary.royalFamilyCount})
                     </button>
                     <button
                       type="button"
                       onClick={() => setFamilyViewFilter('citizens')}
-                      className={`py-1 rounded-md cursor-pointer font-semibold ${
-                        familyViewFilter === 'citizens'
-                          ? 'command-btn-gold'
-                          : 'text-[#B6A993] hover:text-[#FFF8EB]'
-                      }`}
+                      aria-pressed={familyViewFilter === 'citizens'}
+                      className={`ctl-seg-item ${familyViewFilter === 'citizens' ? 'is-active' : ''}`}
                     >
                       الرعية ({(state.citizenFamilies ?? []).length})
                     </button>
@@ -1439,7 +1427,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                                 onSelectStructure(`house_${fam.assignedHouseIndex}`);
                               }
                             }}
-                            className="w-full text-right flex items-center justify-between text-[11px] py-1.5 px-1.5 hover:bg-[#241D17] rounded-lg cursor-pointer transition-colors"
+                            className="ctl-focus w-full text-right flex items-center justify-between text-[11px] py-1.5 px-1.5 hover:bg-[#241D17] rounded-lg cursor-pointer transition-colors"
                           >
                             <div className="min-w-0">
                               <div className="text-[#FFF8EB] font-medium truncate">
@@ -1476,7 +1464,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenAttackCampaign()}
-                className="command-btn-crimson w-full py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                className="ctl ctl-block ctl-wrap command-btn-crimson"
               >
                 <Swords className="w-4 h-4" />
                 <span>
@@ -1489,7 +1477,8 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
               <button
                 type="button"
                 onClick={onToggleSally}
-                className={`w-full py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer ${
+                aria-pressed={state.sallyActive}
+                className={`ctl ctl-block ctl-wrap ${
                   state.sallyActive ? 'command-btn-crimson' : 'command-btn-dark'
                 }`}
               >
@@ -1514,7 +1503,8 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
               <button
                 type="button"
                 onClick={onOrderEvacuation}
-                className="w-full py-1.5 px-3 rounded-lg bg-[#B45309] hover:bg-[#D97706] text-[#FFF8EB] text-xs font-bold cursor-pointer transition-colors"
+                aria-pressed={state.evacuationOrdered}
+                className={`ctl ctl-block ctl-wrap ctl-amber ${state.evacuationOrdered ? 'is-on' : ''}`}
               >
                 {state.evacuationOrdered
                   ? state.units.some((u) => u.faction === 'enemy' && u.hp > 0)
@@ -1567,7 +1557,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                       onSelectStructure('forge_1');
                       onChangeTab('structure');
                     }}
-                    className="text-right text-[11px] text-[#F3D28C] hover:text-[#FFF8EB] underline underline-offset-4 cursor-pointer"
+                    className="ctl-focus text-right text-[11px] text-[#F3D28C] hover:text-[#FFF8EB] underline underline-offset-4 cursor-pointer rounded"
                   >
                     توجيه عمال إلى المسبك والحدادة لتصنيع الأسلحة والأدوات
                   </button>
@@ -1649,7 +1639,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                     type="button"
                     onClick={() => onTrainSoldier(type)}
                     disabled={!elig.ok}
-                    className="command-btn-gold w-full py-2 px-3 rounded-xl disabled:opacity-45 font-bold text-xs cursor-pointer disabled:cursor-not-allowed"
+                    className="ctl ctl-block ctl-wrap command-btn-gold"
                   >
                     {elig.ok ? `تجنيد ${spec.name}` : `غير متاح: ${elig.reasons[0]}`}
                   </button>
@@ -1684,7 +1674,8 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                       key={doc}
                       type="button"
                       onClick={() => onSetDoctrine(doc)}
-                      className={`w-full text-right px-3 py-2.5 rounded-xl border text-xs transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                      aria-pressed={selected}
+                      className={`ctl-focus w-full text-right px-3 py-2.5 rounded-xl border text-xs transition-all cursor-pointer flex items-center justify-between gap-2 ${
                         selected
                           ? 'command-btn-gold font-bold border-transparent'
                           : 'bg-[#191511] border-[#D4A359]/18 text-[#D8CEBE] hover:border-[#D4A359]/45'
@@ -1710,7 +1701,8 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                 type="button"
                 onClick={requestGeminiSteward}
                 disabled={stewardLoading}
-                className="command-btn-dark w-full py-2.5 px-3 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-50"
+                aria-busy={stewardLoading}
+                className="ctl ctl-block command-btn-dark"
               >
                 {stewardLoading ? 'جاري تحليل القلعة...' : 'تحليل استراتيجي فوري للقلعة'}
               </button>
@@ -1734,7 +1726,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                       <button
                         type="button"
                         onClick={() => onExecuteStewardAction(rec.actionType)}
-                        className="command-btn-gold self-start px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer"
+                        className="ctl ctl-sm command-btn-gold self-start"
                       >
                         تنفيذ التوصية
                       </button>
@@ -1799,7 +1791,8 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                       key={k.id}
                       type="button"
                       onClick={() => onSelectKingdom(k.id)}
-                      className={`w-full text-right px-3 py-2 rounded-xl border text-xs flex items-center justify-between cursor-pointer transition-all ${
+                      aria-pressed={selected}
+                      className={`ctl-focus w-full text-right px-3 py-2 rounded-xl border text-xs flex items-center justify-between cursor-pointer transition-all ${
                         selected
                           ? 'bg-[#2C231A] border-[#D4A359]/65 text-[#FFF8EB]'
                           : 'bg-[#191511] border-[#D4A359]/16 text-[#D8CEBE] hover:border-[#D4A359]/40'
@@ -1857,17 +1850,17 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenDiplomacy(selectedKingdom.id)}
-                    className="command-btn-gold py-2 px-2 rounded-xl font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="ctl ctl-block command-btn-gold"
                   >
-                    <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                    <MessageSquare className="w-4 h-4 shrink-0" />
                     <span>مفاوضة الملك</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => onOpenAttackCampaign(selectedKingdom.id)}
-                    className="command-btn-crimson py-2 px-2 rounded-xl font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="ctl ctl-block command-btn-crimson"
                   >
-                    <Swords className="w-3.5 h-3.5 shrink-0" />
+                    <Swords className="w-4 h-4 shrink-0" />
                     <span>مهاجمة القلعة</span>
                   </button>
                 </div>
@@ -1893,7 +1886,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                       <select
                         value={tradeGive}
                         onChange={(e) => setTradeGive(e.target.value as ResourceKey)}
-                        className="bg-[#120F0C] border border-[#D4A359]/25 rounded-lg px-2 py-1.5 text-[#FFF8EB]"
+                        className="ctl-field"
                       >
                         {(Object.keys(RESOURCE_LABELS) as ResourceKey[]).map((rk) => (
                           <option key={rk} value={rk}>
@@ -1907,7 +1900,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                       <select
                         value={tradeReceive}
                         onChange={(e) => setTradeReceive(e.target.value as ResourceKey)}
-                        className="bg-[#120F0C] border border-[#D4A359]/25 rounded-lg px-2 py-1.5 text-[#FFF8EB]"
+                        className="ctl-field"
                       >
                         {(Object.keys(RESOURCE_LABELS) as ResourceKey[]).map((rk) => (
                           <option key={rk} value={rk}>
@@ -1920,17 +1913,14 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
 
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-[#A89B86]">الكمية المرسلة</span>
-                    <div className="flex items-center gap-1">
+                    <div className="ctl-seg" role="group" aria-label="الكمية المرسلة">
                       {[40, 60, 100].map((amt) => (
                         <button
                           key={amt}
                           type="button"
                           onClick={() => setTradeAmount(amt)}
-                          className={`px-2.5 py-1 rounded-lg font-num cursor-pointer transition-colors ${
-                            tradeAmount === amt
-                              ? 'command-btn-gold font-bold'
-                              : 'bg-[#120F0C] text-[#C8BCA8] border border-[#D4A359]/18 hover:text-[#FFF8EB]'
-                          }`}
+                          aria-pressed={tradeAmount === amt}
+                          className={`ctl-seg-item font-num ${tradeAmount === amt ? 'is-active' : ''}`}
                         >
                           {amt}
                         </button>
@@ -1951,7 +1941,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                     onClick={() =>
                       onLaunchCaravan(selectedKingdom.id, tradeGive, tradeAmount, tradeReceive)
                     }
-                    className="w-full py-2 px-3 rounded-xl bg-[#2D6A4F] hover:bg-[#388161] border border-[#6EE7B7]/30 disabled:opacity-45 text-[#FFF8EB] font-semibold text-xs cursor-pointer disabled:cursor-not-allowed transition-colors"
+                    className="ctl ctl-block ctl-wrap ctl-green"
                   >
                     إرسال القافلة ({tradeAmount} {RESOURCE_LABELS[tradeGive]})
                   </button>

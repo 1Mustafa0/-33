@@ -54,7 +54,8 @@ export const WorldWealthPanel: React.FC<WorldWealthPanelProps> = ({
         <button
           type="button"
           onClick={onToggleOpen}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#1A1613]/95 border border-[#D4A359]/35 text-xs font-semibold text-[#FFF8EB] hover:border-[#D4A359] shadow-lg cursor-pointer whitespace-nowrap"
+          aria-label="فتح لوحة ثروات العالم"
+          className="ctl command-btn-dark shadow-lg"
         >
           <Compass className="w-4 h-4 text-[#D4A359]" />
           <span>ثروات العالم #{summary.seed}</span>
@@ -68,26 +69,20 @@ export const WorldWealthPanel: React.FC<WorldWealthPanelProps> = ({
       {/* Top Toolbar: View Mode + New World */}
       <div className="p-2.5 border-b border-[#D4A359]/15 bg-[#14110E] flex flex-col gap-2">
         <div className="flex items-center justify-between gap-1.5">
-          <div className="grid grid-cols-2 gap-1 flex-1 bg-[#1D1916] p-1 rounded-lg">
+          <div className="ctl-seg ctl-seg-fill flex-1" role="group" aria-label="وضع الخريطة">
             <button
               type="button"
               onClick={() => onChangeMapViewMode('world')}
-              className={`py-1.5 px-2 rounded text-[11px] font-bold cursor-pointer whitespace-nowrap ${
-                mapViewMode === 'world'
-                  ? 'bg-[#D4A359] text-[#12100E]'
-                  : 'text-[#C8BCA8] hover:text-[#FFF8EB]'
-              }`}
+              aria-pressed={mapViewMode === 'world'}
+              className={`ctl-seg-item ${mapViewMode === 'world' ? 'is-active' : ''}`}
             >
               خريطة العالم
             </button>
             <button
               type="button"
               onClick={() => onChangeMapViewMode('local')}
-              className={`py-1.5 px-2 rounded text-[11px] font-bold cursor-pointer whitespace-nowrap ${
-                mapViewMode === 'local'
-                  ? 'bg-[#D4A359] text-[#12100E]'
-                  : 'text-[#C8BCA8] hover:text-[#FFF8EB]'
-              }`}
+              aria-pressed={mapViewMode === 'local'}
+              className={`ctl-seg-item ${mapViewMode === 'local' ? 'is-active' : ''}`}
             >
               أرض قلعتك
             </button>
@@ -97,7 +92,8 @@ export const WorldWealthPanel: React.FC<WorldWealthPanelProps> = ({
             type="button"
             onClick={onToggleOpen}
             aria-label="طي لوحة ثروات العالم"
-            className="p-1.5 rounded-lg text-[#B6A993] hover:text-[#FFF8EB] hover:bg-[#26201B] cursor-pointer"
+            title="طي اللوحة"
+            className="ctl ctl-sm ctl-icon ctl-ghost"
           >
             <ChevronRight className="w-4 h-4" />
           </button>

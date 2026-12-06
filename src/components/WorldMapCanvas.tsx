@@ -1364,14 +1364,19 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
       />
 
       {/* Smooth Zoom, Pan Reset & Focus Player Citadel Controls (strictly bottom-left inside map playfield) */}
-      <div className="pointer-events-auto absolute bottom-3 left-3 z-20 flex items-center gap-1 p-1.5 rounded-xl bg-[#181411]/92 border border-[#D4A359]/30 shadow-lg">
+      <div
+        className="ctl-dock pointer-events-auto absolute bottom-3 left-3 z-20"
+        role="group"
+        aria-label="التحكم في الخريطة"
+      >
         <button
           type="button"
           onClick={focusPlayerCastle}
           title="تقريب على قلعتك"
-          className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[#27221D] hover:bg-[#352E27] text-[11px] font-semibold text-[#FFF8EB] cursor-pointer whitespace-nowrap"
+          aria-label="تقريب على قلعتك"
+          className="ctl command-btn-dark"
         >
-          <LocateFixed className="w-3.5 h-3.5 text-[#E0A526]" />
+          <LocateFixed className="w-4 h-4 text-[#E2B46C]" />
           <span className="hidden sm:inline">قلعتك</span>
         </button>
 
@@ -1379,27 +1384,27 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
           type="button"
           onClick={resetCamera}
           title="عرض الخريطة كاملة"
-          className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[#27221D] hover:bg-[#352E27] text-[11px] font-semibold text-[#D8CEBE] cursor-pointer whitespace-nowrap"
+          aria-label="عرض الخريطة كاملة"
+          className="ctl command-btn-dark"
         >
-          <Compass className="w-3.5 h-3.5 text-[#D4A359]" />
+          <Compass className="w-4 h-4 text-[#E2B46C]" />
           <span className="hidden sm:inline">الكل</span>
         </button>
+
+        <span className="ctl-dock-sep" aria-hidden="true" />
 
         <button
           ref={zoomOutBtnRef}
           type="button"
           onClick={() => stepButtonZoom(-1)}
           aria-label="تصغير الخريطة"
-          className="p-1.5 rounded-lg bg-[#27221D] hover:bg-[#352E27] disabled:opacity-40 text-[#EDE6D8] cursor-pointer"
+          title="تصغير الخريطة"
+          className="ctl ctl-icon command-btn-dark"
         >
-          <ZoomOut className="w-3.5 h-3.5" />
+          <ZoomOut className="w-4 h-4" />
         </button>
 
-        <span
-          ref={zoomLabelRef}
-          dir="ltr"
-          className="font-num text-[11px] text-[#D8CEBE] px-1 whitespace-nowrap"
-        >
+        <span ref={zoomLabelRef} dir="ltr" className="ctl-readout" aria-live="off">
           100%
         </span>
 
@@ -1408,9 +1413,10 @@ export const WorldMapCanvas: React.FC<WorldMapCanvasProps> = ({
           type="button"
           onClick={() => stepButtonZoom(1)}
           aria-label="تكبير الخريطة"
-          className="p-1.5 rounded-lg bg-[#27221D] hover:bg-[#352E27] disabled:opacity-40 text-[#EDE6D8] cursor-pointer"
+          title="تكبير الخريطة"
+          className="ctl ctl-icon command-btn-dark"
         >
-          <ZoomIn className="w-3.5 h-3.5" />
+          <ZoomIn className="w-4 h-4" />
         </button>
       </div>
     </div>

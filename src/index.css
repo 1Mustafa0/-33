@@ -99,6 +99,407 @@
   filter: brightness(1.08);
 }
 
+/* ------------------------------------------------------------------ */
+/* Unified control system                                              */
+/* One sizing, focus, hover, pressed and disabled language for every   */
+/* button, segmented switch, stepper and floating dock in the game.    */
+/* ------------------------------------------------------------------ */
+:root {
+  --ctl-brass: #D4A359;
+  --ctl-brass-hi: #E5B96E;
+  --ctl-ink: #12100E;
+  --ctl-text: #EDE6D8;
+  --ctl-muted: #B6A993;
+  --ctl-well: #0E0B09;
+}
+
+.ctl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  padding: 0 0.9rem;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    filter 150ms ease,
+    transform 100ms ease,
+    box-shadow 150ms ease;
+}
+
+.ctl-icon {
+  width: 36px;
+  padding: 0;
+}
+
+.ctl-sm {
+  min-height: 30px;
+  padding: 0 0.65rem;
+  font-size: 11px;
+  border-radius: 8px;
+}
+
+.ctl-sm.ctl-icon {
+  width: 30px;
+  padding: 0;
+}
+
+.ctl-block {
+  display: flex;
+  width: 100%;
+}
+
+/* Label on one side, cost/value on the other */
+.ctl-between {
+  justify-content: space-between;
+}
+
+/* Long Arabic labels may wrap instead of overflowing the drawer */
+.ctl-wrap {
+  height: auto;
+  padding-block: 0.55rem;
+  white-space: normal;
+  line-height: 1.35;
+  text-align: center;
+}
+
+/* Bigger touch targets on touch screens */
+@media (pointer: coarse) {
+  .ctl {
+    min-height: 44px;
+  }
+  .ctl-icon {
+    width: 44px;
+  }
+  .ctl-sm {
+    min-height: 38px;
+  }
+  .ctl-sm.ctl-icon {
+    width: 38px;
+  }
+}
+
+.ctl:active:not(:disabled),
+.ctl-seg-item:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ctl:disabled,
+.ctl-seg-item:disabled,
+.command-btn-gold:disabled,
+.command-btn-dark:disabled,
+.command-btn-crimson:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  filter: saturate(0.6);
+}
+
+/* Visible keyboard focus everywhere */
+.ctl:focus-visible,
+.ctl-seg-item:focus-visible,
+.command-btn-gold:focus-visible,
+.command-btn-dark:focus-visible,
+.command-btn-crimson:focus-visible {
+  outline: 2px solid var(--ctl-brass-hi);
+  outline-offset: 2px;
+}
+
+/* Same visible focus ring for card-like buttons (tiles, list rows, options) */
+.ctl-focus:focus-visible {
+  outline: 2px solid var(--ctl-brass-hi);
+  outline-offset: 2px;
+}
+
+/* Green confirm action (trade caravan) */
+.ctl-green {
+  background: linear-gradient(180deg, #34805F 0%, #2D6A4F 100%);
+  border: 1px solid rgba(110, 231, 183, 0.35);
+  color: #FFF8EB;
+  box-shadow:
+    inset 0 1px 0 rgba(220, 255, 235, 0.2),
+    0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.ctl-green:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+/* Select / text fields that match the buttons */
+.ctl-field {
+  min-height: 36px;
+  width: 100%;
+  padding: 0 0.6rem;
+  border-radius: 10px;
+  background: var(--ctl-well);
+  border: 1px solid rgba(212, 163, 89, 0.3);
+  color: #FFF8EB;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.ctl-field:hover {
+  border-color: rgba(212, 163, 89, 0.55);
+}
+
+.ctl-field:focus-visible {
+  outline: 2px solid var(--ctl-brass-hi);
+  outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+  .ctl-field {
+    min-height: 44px;
+  }
+}
+
+/* Quiet icon / text button that lights up on hover */
+.ctl-ghost {
+  background: transparent;
+  color: var(--ctl-muted);
+  border: 1px solid transparent;
+}
+
+.ctl-ghost:hover:not(:disabled) {
+  background: rgba(212, 163, 89, 0.12);
+  border-color: rgba(212, 163, 89, 0.25);
+  color: #FFF8EB;
+}
+
+.ctl-ghost.is-on {
+  background: rgba(212, 163, 89, 0.16);
+  border-color: rgba(212, 163, 89, 0.4);
+  color: var(--ctl-brass-hi);
+}
+
+/* Amber call-to-action (evacuate, build house…) */
+.ctl-amber {
+  background: linear-gradient(180deg, #D97706 0%, #B45309 100%);
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  color: #FFF8EB;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 200, 0.28),
+    0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.ctl-amber:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.ctl-amber.is-on {
+  background: linear-gradient(180deg, #78350F 0%, #5C2A0C 100%);
+  border-color: rgba(245, 158, 11, 0.5);
+  color: #FDE68A;
+}
+
+/* Segmented switch: tabs, view switcher, speed, gate mode */
+.ctl-seg {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 13px;
+  background: var(--ctl-well);
+  border: 1px solid rgba(212, 163, 89, 0.22);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.ctl-seg-fill {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  width: 100%;
+}
+
+/* In a full-width switch every segment shares the width equally */
+.ctl-seg-fill .ctl-seg-item {
+  min-width: 0;
+  padding: 0 0.4rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ctl-seg-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 32px;
+  padding: 0 0.7rem;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--ctl-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 150ms ease,
+    color 150ms ease,
+    transform 100ms ease,
+    box-shadow 150ms ease;
+}
+
+.ctl-seg-item.is-icon {
+  width: 34px;
+  padding: 0;
+}
+
+@media (pointer: coarse) {
+  .ctl-seg-item {
+    min-height: 40px;
+  }
+  .ctl-seg-item.is-icon {
+    width: 40px;
+  }
+}
+
+/* Attention tint for an inactive segment that needs the player (e.g. housing deficit) */
+.ctl-seg-item.is-warn:not(.is-active) {
+  color: #FCD34D;
+}
+
+.ctl-seg-item:hover:not(.is-active):not(:disabled) {
+  color: #FFF8EB;
+  background: rgba(212, 163, 89, 0.1);
+}
+
+.ctl-seg-item.is-active {
+  background: linear-gradient(180deg, #E5B96E 0%, #C6923F 100%);
+  color: var(--ctl-ink);
+  font-weight: 700;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 230, 0.48),
+    0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.ctl-seg-item.is-active.is-danger {
+  background: linear-gradient(180deg, #B53536 0%, #8C2324 100%);
+  border-color: rgba(239, 68, 68, 0.48);
+  color: #FFF8EB;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 220, 220, 0.2),
+    0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+/* Softer active state for secondary switches (sub-views) */
+.ctl-seg-item.is-active.is-soft {
+  background: #2B231B;
+  border-color: rgba(212, 163, 89, 0.4);
+  color: #FFF8EB;
+  box-shadow: none;
+}
+
+/* Minus [ value ] plus stepper */
+.ctl-stepper {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 12px;
+  border: 1px solid rgba(212, 163, 89, 0.3);
+  background: var(--ctl-well);
+  overflow: hidden;
+}
+
+.ctl-stepper > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  min-height: 36px;
+  color: var(--ctl-brass-hi);
+  background: transparent;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ctl-stepper > button:hover:not(:disabled) {
+  background: rgba(212, 163, 89, 0.16);
+  color: #FFF8EB;
+}
+
+.ctl-stepper > button:active:not(:disabled) {
+  background: rgba(212, 163, 89, 0.26);
+}
+
+.ctl-stepper > button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.ctl-stepper > button:focus-visible {
+  outline: 2px solid var(--ctl-brass-hi);
+  outline-offset: -2px;
+}
+
+.ctl-stepper > output {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 3.4rem;
+  padding: 0 0.5rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 700;
+  color: #FFF8EB;
+  border-inline: 1px solid rgba(212, 163, 89, 0.18);
+}
+
+@media (pointer: coarse) {
+  .ctl-stepper > button {
+    width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Floating dock for canvas controls (zoom, recenter, quick actions) */
+.ctl-dock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(24, 20, 17, 0.92);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(212, 163, 89, 0.32);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 244, 214, 0.05);
+}
+
+.ctl-dock-sep {
+  width: 1px;
+  align-self: stretch;
+  margin: 4px 2px;
+  background: rgba(212, 163, 89, 0.22);
+}
+
+.ctl-readout {
+  min-width: 3.2rem;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ctl-text);
+}
+
 /* Subtle dark basalt scrollbars for tactical drawers */
 ::-webkit-scrollbar {
   width: 6px;
