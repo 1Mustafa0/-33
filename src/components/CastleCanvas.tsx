@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useMemo } from 'react';
+import React, { useEffect, useRef, useMemo, useState } from 'react';
 import { LocateFixed, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   CASTLE_ENGINEERING,
@@ -64,6 +64,8 @@ interface CastleCanvasProps {
   stateRef: React.MutableRefObject<GameState>;
   onSelectStructure: (structureId: string | null) => void;
   onStepFrame?: (rawDt: number) => number;
+  rallyMode?: boolean;
+  onPickRally?: (gx: number, gy: number) => { ok: boolean; reason?: string };
 }
 
 const MIN_SMOOTH_ZOOM = 0.56;
@@ -386,7 +388,12 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
   stateRef,
   onSelectStructure,
   onStepFrame,
+  rallyMode = false,
+  onPickRally,
 }) => {
+  const rallyModeRef = useRef(rallyMode);
+  rallyModeRef.current = rallyMode;
+  const [rallyNotice, setRallyNotice] = useState<string>('');
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const zoomRef = useRef<number>(ZOOM_LEVELS[1]);
   const targetZoomRef = useRef<number>(ZOOM_LEVELS[1]);
@@ -716,7 +723,17 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
 
       // 3. Hover Tile & Engineering Blueprint Footprint Outlines
       const hTile = hoverTileRef.current;
-      if (hTile) {
+      if (hTile && rallyModeRef.current) {
+        const okTile =
+          hTile.gx >= 15 && hTile.gx <= 33 && hTile.gy >= 15 && hTile.gy <= 33 && !findBlueprintAtTile(hTile.gx, hTile.gy);
+        drawIsoDiamond(
+          ctx,
+          hTile.gx,
+          hTile.gy,
+          okTile ? 'rgba(251, 191, 36, 0.38)' : 'rgba(178, 58, 46, 0.42)',
+          okTile ? '#FDE68A' : '#FCA5A5'
+        );
+      } else if (hTile) {
         const cell = activeTerrain.lookup.get(`${hTile.gx},${hTile.gy}`);
         const v = validateTilePlacement(cell);
         drawIsoDiamond(
@@ -812,6 +829,17 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
           depth: lx + ly + 0.12,
           draw: () => drawCourtyardLanternPost(ctx, lx, ly, animNow),
         });
+      }
+
+      // Soldier rally point banner (depth-sorted)
+      {
+        const rp = state.rallyPoint ?? { gx: 29.5, gy: 22.8 };
+        if (isGridVisible(rp.gx, rp.gy)) {
+          drawQueue.push({
+            depth: rp.gx + rp.gy + 0.2,
+            draw: () => drawRallyBanner(ctx, rp.gx, rp.gy, animNow, rallyModeRef.current),
+          });
+        }
       }
 
       // Depth-sorted synced trees (oak / pine / cypress) with crown-only breeze sway
@@ -1711,6 +1739,12 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       const gy = Math.floor(grid.gy);
       const cell = activeLookup.get(`${gx},${gy}`);
 
+      if (rallyModeRef.current && onPickRally) {
+        const r = onPickRally(grid.gx, grid.gy);
+        setRallyNotice(r.ok ? '' : r.reason ?? '');
+        return;
+      }
+
       const hit = findIsoInteractiveAt(iso.ix, iso.iy);
       if (hit) {
         clickedBannerRef.current = null;
@@ -1748,6 +1782,11 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
 
   return (
     <div className="relative w-full h-full">
+      {rallyMode && (
+        <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 rounded-lg border border-[#FBBF24]/60 bg-black/75 px-3 py-1.5 text-xs text-[#FDE68A]">
+          {rallyNotice || 'وضع تحديد التجمع: انقر على أرض مفتوحة داخل الأسوار'}
+        </div>
+      )}
       <canvas
         ref={canvasRef}
         onPointerDown={handlePointerDown}
@@ -2140,6 +2179,56 @@ function drawLogisticsRoads(ctx: CanvasRenderingContext2D) {
     }
   });
   void FORGE_TO_DEPOT_PATH;
+}
+
+function drawRallyBanner(
+  ctx: CanvasRenderingContext2D,
+  gx: number,
+  gy: number,
+  now: number,
+  highlight: boolean
+) {
+  const p = gridToIsoLocal(gx, gy);
+  const pulse = 0.5 + Math.sin(now * 0.004) * 0.5;
+  ctx.save();
+  ctx.strokeStyle = highlight ? 'rgba(253,230,138,0.9)' : 'rgba(251,191,36,0.55)';
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  ctx.ellipse(p.x, p.y, 30 + pulse * 3, 15 + pulse * 1.5, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(251,191,36,0.14)';
+  ctx.fill();
+  // standard: wooden pole + crimson pennon with gold finial
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath();
+  ctx.ellipse(p.x, p.y + 1, 6, 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#6B4A2B';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(p.x, p.y);
+  ctx.lineTo(p.x, p.y - 40);
+  ctx.stroke();
+  const wave = Math.sin(now * 0.006) * 2.2;
+  ctx.fillStyle = '#B91C1C';
+  ctx.beginPath();
+  ctx.moveTo(p.x, p.y - 39);
+  ctx.quadraticCurveTo(p.x + 11, p.y - 40 + wave, p.x + 20, p.y - 34 + wave);
+  ctx.lineTo(p.x + 12, p.y - 30 + wave * 0.6);
+  ctx.lineTo(p.x + 20, p.y - 26 + wave);
+  ctx.quadraticCurveTo(p.x + 10, p.y - 27 + wave, p.x, p.y - 24);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#FBBF24';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = '#FBBF24';
+  ctx.beginPath();
+  ctx.arc(p.x, p.y - 41, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 function drawUnlockedBoundary(ctx: CanvasRenderingContext2D, stage: 1 | 2 | 3 | 4) {

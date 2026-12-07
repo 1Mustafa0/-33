@@ -6,6 +6,7 @@ import {
   SOLDIER_SPECS,
 } from '../data/gameData';
 import { soundEngine } from '../audio/soundEngine';
+import { getProductionModifiers, getTechBonuses, stepResearch } from './tech';
 import {
   computeDailyEconomyBreakdown,
   stepEconomyAndMorale,
@@ -13,6 +14,7 @@ import {
 } from './economy';
 import {
   CITADEL_RING,
+  findBlueprintAtTile,
   isInsideCitadelWalls,
   isoGridToSimPoint,
   simPointToIsoGrid,
@@ -435,8 +437,40 @@ export function computeDefenseRating(state: GameState): number {
   const counts = computeSoldierCounts(state.units);
   const armyPower =
     counts.spearman * 6 + counts.archer * 7 + counts.cavalry * 12 + counts.engineer * 5;
-  const techBonus = state.unlockedTechs.length * 14;
+  const techBonus = state.unlockedTechs.length * 14 + (state.research?.done.length ?? 0) * 10;
   return Math.round(builtDefense + armyPower + techBonus);
+}
+
+export const DEFAULT_RALLY_POINT = { gx: 29.5, gy: 22.8 } as const;
+
+function unitSlot(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+/** Where an idle soldier stands: the player-chosen rally point with a small formation spread. */
+export function getRallySimPoint(state: GameState, u: UnitEntity): { x: number; y: number } {
+  const rp = state.rallyPoint ?? DEFAULT_RALLY_POINT;
+  const base = isoGridToSimPoint(rp.gx, rp.gy);
+  const h = unitSlot(u.id);
+  const col = (h % 5) - 2;
+  const row = Math.floor(h / 5) % 3;
+  const cavalryShift = u.unitClass === 'cavalry' ? 16 : 0;
+  return { x: base.x + col * 20, y: base.y + (row - 1) * 15 + cavalryShift };
+}
+
+export function setRallyPoint(state: GameState, gx: number, gy: number): { ok: boolean; reason?: string } {
+  const tx = Math.floor(gx);
+  const ty = Math.floor(gy);
+  if (tx < 15 || tx > 33 || ty < 15 || ty > 33) {
+    return { ok: false, reason: 'نقطة التجمع يجب أن تكون داخل أسوار القلعة' };
+  }
+  if (findBlueprintAtTile(tx, ty)) {
+    return { ok: false, reason: 'هذه البقعة مشغولة بمبنى، اختر أرضاً مفتوحة' };
+  }
+  state.rallyPoint = { gx: tx + 0.5, gy: ty + 0.5 };
+  return { ok: true };
 }
 
 export function spawnPlayerUnit(
@@ -1152,7 +1186,7 @@ export function computeRatesPerMin(state: GameState): Resources {
     state.resources.wood,
     state.civilianPopulation ?? GAME_BALANCE.startingPopulation,
     state.kingdoms,
-    state.worldSummary?.modifiers
+    getProductionModifiers(state)
   );
   return breakdown.netPerDay;
 }
@@ -1439,7 +1473,7 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
     state.resources.wood,
     state.civilianPopulation ?? GAME_BALANCE.startingPopulation,
     state.kingdoms,
-    state.worldSummary?.modifiers
+    getProductionModifiers(state)
   ).netPerDay;
 
   const ecoResult = stepEconomyAndMorale(
@@ -1451,7 +1485,7 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
     {
       includeProduction: false,
       totalWorkers: state.civilianPopulation ?? GAME_BALANCE.startingPopulation,
-      worldModifiers: state.worldSummary?.modifiers,
+      worldModifiers: getProductionModifiers(state),
       desertionProgress: state.desertionProgress ?? 0,
       occupiedKingdoms: state.kingdoms,
     }
@@ -1463,6 +1497,14 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
 
   // Step logistics carriers: stockpiles ONLY rise when cargo arrives at depot/keep
   stepCastleLogistics(state, dt);
+
+  // Technology research progress
+  const finishedTech = stepResearch(state, dt);
+  if (finishedTech) {
+    addChronicle(state, 'ai_steward', `اكتمل البحث: ${finishedTech.name}!`);
+    soundEngine.playBuild();
+    state.ratesPerMin = computeRatesPerMin(state);
+  }
 
   // Apply desertion if morale < 40
   for (const [sType, count] of Object.entries(ecoResult.desertedSoldiers) as Array<[SoldierType, number]>) {
@@ -1477,7 +1519,8 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
 
   // Barracks training queue
   const barracks = state.structures.find((s) => s.type === 'barracks');
-  const trainSpeed = barracks && barracks.built ? 1 + (barracks.level - 1) * 0.25 : 1;
+  const trainSpeed =
+    (barracks && barracks.built ? 1 + (barracks.level - 1) * 0.25 : 1) * (1 + getTechBonuses(state).trainSpeed);
   // Training is paid for when queued, so it keeps progressing even with an empty treasury
   if (state.trainingQueue.length > 0) {
     const currentOrder = state.trainingQueue[0];
@@ -1607,6 +1650,7 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
   // Defensive Structures firing (Archer Towers, Mangonels, Boiling Oil)
   const enemies = state.units.filter((u) => u.faction === 'enemy' && u.hp > 0);
   const hadEnemiesBefore = enemies.length > 0;
+  const techBonus = getTechBonuses(state);
   const hasSteelArrows = state.unlockedTechs.includes('steel_arrows');
   const hasHeavyCounterweight = state.unlockedTechs.includes('heavy_counterweight');
   const engineersAlive = state.units.filter(
@@ -1625,7 +1669,7 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
       );
       if (gateTargets.length > 0) {
         s.cooldown = s.fireRate;
-        const dmg = (s.damage ?? 65) * (1 + (s.level - 1) * 0.35);
+        const dmg = (s.damage ?? 65) * (1 + (s.level - 1) * 0.35) * (1 + techBonus.towerDmg);
         for (const t of gateTargets) {
           t.hp -= dmg;
           t.hitFlash = 0.2;
@@ -1695,6 +1739,7 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
           (s.damage ?? 24) *
           (1 + (s.level - 1) * 0.35) *
           (hasSteelArrows ? 1.25 : 1) *
+          (1 + techBonus.towerDmg) *
           moraleFactor;
         state.projectiles.push({
           id: uid('proj'),
@@ -1726,7 +1771,8 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
         const dmg =
           (s.damage ?? 78) *
           (1 + (s.level - 1) * 0.35) *
-          (hasHeavyCounterweight ? 1.3 : 1);
+          (hasHeavyCounterweight ? 1.3 : 1) *
+          (1 + techBonus.towerDmg);
         state.projectiles.push({
           id: uid('proj'),
           kind: 'boulder',
@@ -1893,7 +1939,8 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
     (s) => s.built && (s.zone === 'wall' || s.zone === 'gate')
   );
   const gateBreached = !gate || gate.hp <= 0 || southWalls.some((w) => w.hp <= 0);
-  const repairSpeedBonus = state.unlockedTechs.includes('reinforced_masonry') ? 1.35 : 1;
+  const repairSpeedBonus =
+    (state.unlockedTechs.includes('reinforced_masonry') ? 1.35 : 1) * (1 + techBonus.repairSpeed);
 
   const killCivilian = (civ: (typeof state.civilians)[number], killedInside: boolean) => {
     civ.state = 'dead';
@@ -2058,7 +2105,7 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
             progress: 0,
             duration: Math.max(0.18, minDist / 450),
             arcHeight: 24,
-            damage: u.damage * moraleFactor,
+            damage: u.damage * moraleFactor * (1 + techBonus.archerDmg),
             splashRadius: 0,
           });
           emitArrowLaunchParticles(state, u.x, u.y - 6, target.x, target.y, 'player', 24);
@@ -2097,7 +2144,7 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
             u.attackCooldown = u.attackInterval / moraleFactor;
             const bonusVsRam =
               u.unitClass === 'cavalry' && nearestEnemy.unitClass === 'battering_ram' ? 1.45 : 1;
-            nearestEnemy.hp -= u.damage * moraleFactor * bonusVsRam;
+            nearestEnemy.hp -= u.damage * moraleFactor * bonusVsRam * (1 + techBonus.meleeDmg);
             nearestEnemy.hitFlash = 0.14;
             soundEngine.playSwordClink();
             for (let sp = 0; sp < 5; sp++) {
@@ -2122,8 +2169,9 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
         }
       } else {
         // Return to defensive post inside courtyard
-        const homeX = 500;
-        const homeY = u.unitClass === 'cavalry' ? 412 : 456;
+        const rally = getRallySimPoint(state, u);
+        const homeX = rally.x;
+        const homeY = rally.y;
         const dx = homeX - u.x;
         const dy = homeY - u.y;
         const d = Math.hypot(dx, dy);

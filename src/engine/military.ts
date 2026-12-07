@@ -1,5 +1,6 @@
 import { GAME_BALANCE } from '../config/balance';
 import { SOLDIER_SPECS } from '../data/gameData';
+import { getProductionModifiers } from './tech';
 import type { GameState, MilitaryTechId, SoldierType } from '../types/game';
 import { computeDailyEconomyBreakdown } from './economy';
 import { computeSoldierCounts, extractFacilityStates } from './simulation';
@@ -193,7 +194,7 @@ export function computeMilitaryPowerReport(state: GameState): MilitaryPowerRepor
     state.resources.wood,
     state.civilianPopulation ?? GAME_BALANCE.totalWorkers,
     state.kingdoms,
-    state.worldSummary?.modifiers
+    getProductionModifiers(state)
   );
   const sustainable = eco.netPerDay.food >= 0 && eco.netPerDay.gold >= 0;
   const statusLabel = sustainable

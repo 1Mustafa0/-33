@@ -18,6 +18,7 @@ import {
   AlertTriangle,
   Shield,
   Package,
+  Flag,
 } from 'lucide-react';
 import ArtIcon from './ArtIcon';
 import { computeCaravanReturn } from '../engine/trade';
@@ -71,6 +72,8 @@ interface CommandDrawerProps {
   onAdjustWorkers: (structureId: string, delta: number) => void;
   onTrainSoldier: (type: SoldierType) => void;
   onToggleSally: () => void;
+  rallyMode?: boolean;
+  onToggleRallyMode?: () => void;
   onOrderEvacuation: () => void;
   onSetGateMode: (mode: GateEmergencyMode) => void;
   onSetDoctrine: (doctrine: AIDoctrine) => void;
@@ -115,6 +118,8 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
   onAdjustWorkers,
   onTrainSoldier,
   onToggleSally,
+  rallyMode,
+  onToggleRallyMode,
   onOrderEvacuation,
   onSetGateMode,
   onSetDoctrine,
@@ -1498,6 +1503,19 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                   {state.sallyActive
                     ? 'أمر التراجع: إعادة الفرسان لداخل البوابة'
                     : 'هجوم مضاد: خروج الفرسان لتحطيم الكباش'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={onToggleRallyMode}
+                aria-pressed={Boolean(rallyMode)}
+                className={`ctl ctl-block ctl-wrap ${rallyMode ? 'command-btn-crimson' : 'command-btn-dark'}`}
+              >
+                <Flag className="w-4 h-4 text-[#E2B46C]" />
+                <span>
+                  {rallyMode
+                    ? 'انقر على أرض مفتوحة داخل القلعة لتحديد نقطة التجمع (اضغط للإلغاء)'
+                    : 'تحديد نقطة تجمع الجنود'}
                 </span>
               </button>
             </div>

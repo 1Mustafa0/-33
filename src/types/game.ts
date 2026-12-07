@@ -505,6 +505,10 @@ export interface GameState {
   floatingTexts: FloatingText[];
   trainingQueue: TrainingOrder[];
   unlockedTechs: MilitaryTechId[];
+  /** Researchable technology tree progress. */
+  research?: { done: string[]; active: { id: string; remainingSec: number; totalSec: number } | null };
+  /** Soldier assembly point (iso grid coordinates). */
+  rallyPoint?: { gx: number; gy: number };
   kingdoms: Kingdom[];
   selectedKingdomId: string | null;
   expeditions: MapExpedition[];

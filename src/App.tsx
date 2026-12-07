@@ -14,6 +14,7 @@ import {
   Crown,
   Swords,
   Home,
+  FlaskConical,
 } from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
 import { AttackCampaignModal } from './components/AttackCampaignModal';
@@ -22,6 +23,7 @@ import { CommandDrawer, type DrawerTab } from './components/CommandDrawer';
 import { DiplomacyModal } from './components/DiplomacyModal';
 import { GameOverModal } from './components/GameOverModal';
 import { MilitaryPowerModal } from './components/MilitaryPowerModal';
+import { TechTreeModal } from './components/TechTreeModal';
 import { TitleScreen } from './components/TitleScreen';
 import {
   WorldMapCanvas,
@@ -48,6 +50,7 @@ import {
   getResourceFlowDetails,
   setFacilityWorkers,
 } from './engine/economy';
+import { getProductionModifiers, startResearch } from './engine/tech';
 import { computeMilitaryPowerReport } from './engine/military';
 import { getTotalLogisticsInTransit } from './engine/logistics';
 import { loadGameFromStorage, saveGameToStorage } from './engine/storage';
@@ -70,6 +73,7 @@ import {
   getStructureActionCost,
   orderCivilianEvacuation,
   recruitSoldier,
+  setRallyPoint,
   spendResources,
   stanceFromRelation,
   stepGameSimulation,
@@ -98,6 +102,8 @@ export default function App() {
   );
   const [diplomacyKingdomId, setDiplomacyKingdomId] = useState<string | null>(null);
   const [militaryModalOpen, setMilitaryModalOpen] = useState<boolean>(false);
+  const [techModalOpen, setTechModalOpen] = useState<boolean>(false);
+  const [rallyMode, setRallyMode] = useState<boolean>(false);
   const [attackModalOpen, setAttackModalOpen] = useState<boolean>(false);
   const [attackTargetKingdomId, setAttackTargetKingdomId] = useState<string | null>(null);
   const [dismissedDecisionId, setDismissedDecisionId] = useState<string | null>(null);
@@ -410,6 +416,24 @@ export default function App() {
     stateRef.current.sallyActive = !stateRef.current.sallyActive;
     soundEngine.playSwordClink();
     forceSyncUI();
+  };
+
+  const handleStartResearch = (id: string) => {
+    const res = startResearch(stateRef.current, id);
+    if (res.ok) soundEngine.playBuild();
+    forceSyncUI();
+    return res;
+  };
+
+  const handlePickRally = (gx: number, gy: number) => {
+    const res = setRallyPoint(stateRef.current, gx, gy);
+    if (res.ok) {
+      soundEngine.playBuild();
+      setRallyMode(false);
+      addChronicle(stateRef.current, 'combat', 'تم تحديد نقطة تجمع جديدة للجنود.');
+    }
+    forceSyncUI();
+    return res;
   };
 
   const handleOrderEvacuation = () => {
@@ -746,7 +770,7 @@ export default function App() {
     state.resources.wood,
     popSummary.totalCitizens,
     state.kingdoms,
-    state.worldSummary?.modifiers
+    getProductionModifiers(state)
   );
   const resourceAlerts = getResourceAlerts(state.resources, economyBreakdown);
   const activeDiplomacyKingdom = diplomacyKingdomId
@@ -856,7 +880,7 @@ export default function App() {
                   economyBreakdown,
                   state.kingdoms,
                   popSummary.totalCitizens,
-                  state.worldSummary?.modifiers
+                  getProductionModifiers(state)
                 );
                 const alert = resourceAlerts[hoveredResource];
                 return (
@@ -956,6 +980,18 @@ export default function App() {
               <span className="w-px h-4 bg-[#D4A359]/25 hidden xl:inline-block" aria-hidden="true" />
 
               <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 whitespace-nowrap">
+                <button
+                  type="button"
+                  onClick={() => setTechModalOpen(true)}
+                  title="شجرة التكنولوجيا: ابحث عن تقنيات تقوي اقتصادك وجيشك وتحصيناتك"
+                  className="command-btn-dark flex items-center gap-1.5 px-2.5 py-1 rounded-lg cursor-pointer"
+                >
+                  <FlaskConical className="w-3 h-3 text-[#E2B46C]" />
+                  <span className="text-[#D8CEBE]">التكنولوجيا</span>
+                  <strong className="font-num text-[#F3D28C]">
+                    {state.research?.active ? '⏳' : `${state.research?.done.length ?? 0}/19`}
+                  </strong>
+                </button>
                 <button
                   type="button"
                   onClick={() => setMilitaryModalOpen(true)}
@@ -1193,6 +1229,8 @@ export default function App() {
                   stateRef={stateRef}
                   onSelectStructure={handleSelectStructure}
                   onStepFrame={stepFrame}
+                  rallyMode={rallyMode}
+                  onPickRally={handlePickRally}
                 />
               ) : (
                 <WorldMapCanvas
@@ -1403,6 +1441,8 @@ export default function App() {
               onAdjustWorkers={handleAdjustWorkers}
               onTrainSoldier={handleTrainSoldier}
               onToggleSally={handleToggleSally}
+              rallyMode={rallyMode}
+              onToggleRallyMode={() => setRallyMode((m) => !m)}
               onOrderEvacuation={handleOrderEvacuation}
               onSetGateMode={handleSetGateMode}
               onSetDoctrine={handleSetDoctrine}
@@ -1423,6 +1463,14 @@ export default function App() {
               onSendEnvoyGift={handleSendEnvoyGift}
               onApplyDiplomacyResult={handleApplyDiplomacyResult}
               onAcceptCounterOffer={handleAcceptCounterOffer}
+            />
+          )}
+
+          {techModalOpen && (
+            <TechTreeModal
+              state={state}
+              onStartResearch={handleStartResearch}
+              onClose={() => setTechModalOpen(false)}
             />
           )}
 

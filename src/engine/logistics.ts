@@ -1,4 +1,5 @@
 import { GAME_BALANCE, type EconomicBuildingType } from '../config/balance';
+import { getProductionModifiers } from './tech';
 import type {
   GameState,
   LogisticsCarrier,
@@ -653,7 +654,7 @@ function wouldCrossClosedGate(
 export function stepCastleLogistics(state: GameState, dt: number): void {
   ensureLogisticsState(state);
 
-  const worldMods = state.worldSummary?.modifiers;
+  const worldMods = getProductionModifiers(state);
   const hasActiveSiege =
     state.units.some((u) => u.faction === 'enemy' && u.hp > 0) ||
     state.gateEmergencyMode === 'sealed';
