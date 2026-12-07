@@ -18,52 +18,51 @@ export interface GridPoint {
 
 // Strict courtyard -> 2-tile gate (34.5, 25.0) -> outside lanes (zero wall or building overlap)
 export const QUARRY_PATH_OUT: GridPoint[] = [
-  { gx: 22.5, gy: 26.6 }, // North loading edge of storage_yard (21..23, 27..28)
-  { gx: 26.4, gy: 26.5 }, // Open courtyard plaza intersection (26,26)
-  { gx: 26.4, gy: 25.0 }, // Royal Avenue junction
-  { gx: 33.0, gy: 25.0 }, // Gate interior approach
-  { gx: 34.5, gy: 25.0 }, // Center of 2-tile Gatehouse (gx=34)
-  { gx: 35.5, gy: 25.0 }, // East outer perimeter lane (gx=35, clear of farm 37..38)
-  { gx: 35.5, gy: 12.6 }, // North-east clear lane past wall corner
-  { gx: 24.8, gy: 12.5 }, // Quarry south loading apron (quarry 23..25, 9..11)
-];
+  { gx: 31.0, gy: 27.6 }, // Storage apron (stone bay)
+  { gx: 31.0, gy: 26.0 }, // Lane to Royal Avenue
+  { gx: 32.5, gy: 25.2 }, // Royal Avenue
+  { gx: 34.5, gy: 25.0 }, // Gatehouse passage
+  { gx: 35.5, gy: 24.6 }, // Outer gate road
+  { gx: 35.5, gy: 12.5 }, // North track along mountain foot
+  { gx: 37.5, gy: 12.6 }, // Quarry spur
+  { gx: 38.0, gy: 12.4 }, // Quarry loading apron
+]
 export const QUARRY_PATH_BACK: GridPoint[] = [...QUARRY_PATH_OUT].reverse();
 
 export const FARM_PATH_TO_STORAGE: GridPoint[] = [
-  { gx: 36.6, gy: 20.5 }, // Farm west granary loading apron (farm 37..38, 19..21)
-  { gx: 35.5, gy: 24.6 }, // East outer road join
-  { gx: 34.5, gy: 24.7 }, // Through Gatehouse
-  { gx: 27.6, gy: 25.1 }, // Royal Avenue
-  { gx: 26.4, gy: 25.3 }, // Royal Avenue / Plaza corner
-  { gx: 26.4, gy: 26.5 }, // Courtyard intersection (26,26)
-  { gx: 23.4, gy: 26.7 }, // Storage yard grain sacks bay
-];
+  { gx: 37.5, gy: 22.5 }, // Farm granary apron
+  { gx: 35.6, gy: 22.5 }, // Farm spur
+  { gx: 35.6, gy: 24.4 }, // Outer gate road
+  { gx: 34.5, gy: 24.8 }, // Gatehouse passage
+  { gx: 33.0, gy: 25.0 }, // Royal Avenue
+  { gx: 31.2, gy: 25.9 }, // Storage lane
+  { gx: 31.6, gy: 27.6 }, // Grain bay
+]
 
 export const LUMBER_PATH_TO_STORAGE: GridPoint[] = [
-  { gx: 12.4, gy: 25.5 }, // Lumber camp east loading trail (lumber 9..11, 23..25)
-  { gx: 12.4, gy: 35.4 }, // South-west outer forest corner
-  { gx: 35.4, gy: 35.4 }, // South perimeter lane (gy=35, clear of wall 34 & market 37..38)
-  { gx: 35.4, gy: 25.3 }, // Gate outer approach
-  { gx: 34.5, gy: 25.2 }, // Through Gatehouse
-  { gx: 26.4, gy: 25.4 }, // Royal Avenue / Plaza corner
-  { gx: 26.4, gy: 26.5 }, // Courtyard intersection (26,26)
-  { gx: 22.8, gy: 26.7 }, // Timber stack at storage yard
-];
+  { gx: 37.0, gy: 32.5 }, // Lumber camp apron
+  { gx: 35.5, gy: 32.5 }, // Lumber spur
+  { gx: 35.5, gy: 25.5 }, // Outer gate road
+  { gx: 34.5, gy: 25.2 }, // Gatehouse passage
+  { gx: 33.0, gy: 25.0 }, // Royal Avenue
+  { gx: 31.0, gy: 26.0 }, // Storage lane
+  { gx: 32.2, gy: 27.6 }, // Timber stack
+]
 
 export const MARKET_PATH_TO_PLAZA: GridPoint[] = [
-  { gx: 24.5, gy: 36.6 }, // Caravan bazaar north loading carpet (market 23..25, 37..38)
-  { gx: 24.5, gy: 35.5 }, // South outer bazaar road
-  { gx: 35.4, gy: 35.5 }, // Outer south-east trail
-  { gx: 35.4, gy: 25.1 }, // Gate exterior
-  { gx: 34.5, gy: 25.0 }, // Through Gatehouse
-  { gx: 26.6, gy: 25.1 }, // Royal Avenue
-  { gx: 26.1, gy: 24.8 }, // Keep east grand steps treasury exchange
-];
+  { gx: 38.0, gy: 26.5 }, // Bazaar frontage
+  { gx: 35.6, gy: 26.2 }, // Market spur
+  { gx: 35.5, gy: 25.3 }, // Outer gate road
+  { gx: 34.5, gy: 25.0 }, // Gatehouse passage
+  { gx: 28.0, gy: 25.0 }, // Royal Avenue
+  { gx: 26.6, gy: 25.0 }, // Plaza
+  { gx: 26.1, gy: 24.8 }, // Keep east steps
+]
 
 export const FORGE_TO_FURNACE_PATH: GridPoint[] = [
-  { gx: 20.8, gy: 27.2 }, // Storage yard west fuel stack across gx=20 lane
-  { gx: 20.1, gy: 27.0 }, // Forge east hearth & anvil bay (forge 18..19, 26..27)
-];
+  { gx: 29.7, gy: 29.3 }, // Storage fuel stack
+  { gx: 29.2, gy: 29.9 }, // Forge hearth bay
+]
 export const FORGE_TO_DEPOT_PATH: GridPoint[] = [...FORGE_TO_FURNACE_PATH].reverse();
 
 const POLYLINE_CACHE = new WeakMap<

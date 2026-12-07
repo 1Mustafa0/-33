@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { COURTYARD_PAVED_TILES, OUTSIDE_ROAD_TILES, STAGE1_BLUEPRINTS as ROAD_CHECK_BPS } from '../src/config/architecture';
 import {
   CASTLE_ENGINEERING,
   COURTYARD_WALL_STAIRS,
@@ -144,6 +145,17 @@ for (let hi = 1; hi <= 14; hi++) {
     `house_${hi} must sit inside expanded 19x19 courtyard [15..33]`
   );
 }
+
+// Roads must never run through a building footprint, and the gate avenue must be paved
+for (const bp of Object.values(ROAD_CHECK_BPS) as Array<{ minGx: number; minGy: number; w: number; h: number; id: string }>) {
+  for (let x = 0; x < bp.w; x++) {
+    for (let y = 0; y < bp.h; y++) {
+      const k = `${bp.minGx + x},${bp.minGy + y}`;
+      assert.ok(!COURTYARD_PAVED_TILES.has(k) && !OUTSIDE_ROAD_TILES.has(k), `road overlaps ${bp.id} at ${k}`);
+    }
+  }
+}
+for (let gx = 26; gx <= 33; gx++) assert.ok(COURTYARD_PAVED_TILES.has(`${gx},24`), `avenue gap at ${gx}`);
 
 console.log('ARCHITECTURE_TEST_PASS', {
   blueprintsCount: Object.keys(STAGE1_BLUEPRINTS).length,

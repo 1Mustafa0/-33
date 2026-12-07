@@ -1,4 +1,9 @@
-import { CITADEL_WALL_BOUNDS, STAGE1_BLUEPRINTS } from '../config/architecture';
+import {
+  CITADEL_WALL_BOUNDS,
+  COURTYARD_PAVED_TILES,
+  OUTSIDE_ROAD_TILES,
+  STAGE1_BLUEPRINTS,
+} from '../config/architecture';
 import type { WorldResourceId } from '../types/game';
 import type { GeneratedWorld } from './worldGen';
 
@@ -42,6 +47,8 @@ export interface IsoTerrainCell {
   unlocked: boolean;
   worldRes?: WorldResourceId | null;
   worldShore?: boolean;
+  /** Courtyard tile that is part of a paved street / plaza */
+  paved?: boolean;
 }
 
 export interface WallRingTile {
@@ -265,6 +272,70 @@ export function worldOffsetToIsoGrid(dx: number, dy: number): { gx: number; gy: 
   };
 }
 
+
+// ---------------------------------------------------------------------------------------
+// Natural biomes around the resource sites.
+// The surrounding world is procedural, so the sites are not left to chance: each one is
+// stamped with a soft-edged, noise-shaped biome so it always stands where it belongs:
+//   quarry  -> foot of a mountain range with rocky foothills
+//   lumber  -> inside a forest
+//   farm    -> on a fertile plain
+//   market  -> on a dry caravan yard beside the gate road
+// ---------------------------------------------------------------------------------------
+function biomeNoise(gx: number, gy: number, salt = 0): number {
+  let h = Math.imul(gx * 374761 + salt * 977, 668265263) ^ Math.imul(gy * 1274127 + salt * 131, 2147483647);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+/** Smooth value-noise in [0,1] so biome edges are organic blobs instead of speckle. */
+function smoothNoise(gx: number, gy: number, salt = 0): number {
+  const x0 = Math.floor(gx / 3);
+  const y0 = Math.floor(gy / 3);
+  const fx = gx / 3 - x0;
+  const fy = gy / 3 - y0;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const a = biomeNoise(x0, y0, salt);
+  const b = biomeNoise(x0 + 1, y0, salt);
+  const c = biomeNoise(x0, y0 + 1, salt);
+  const d = biomeNoise(x0 + 1, y0 + 1, salt);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+
+export function stampSiteBiome(gx: number, gy: number, kind: IsoTileKind): IsoTileKind {
+  const n = smoothNoise(gx, gy, 7);
+  const n2 = smoothNoise(gx + 40, gy + 17, 11);
+  // Mountain range along the north-east edge (quarry at its foot)
+  const mountEdge = 5 + n * 4; // ragged southern edge of the peaks
+  if (gx >= 25 && gy <= mountEdge) return 'mount';
+  if (gx >= 43 + n * 3 && gy <= 17 + n2 * 4) return 'mount';
+  if (gx >= 25 && gy <= mountEdge + 3.2 + n2 * 2) return 'rock'; // foothills
+  if (gx >= 40 + n * 2 && gy <= 21) return 'rock';
+  if (Math.hypot(gx - 38.5, gy - 10.5) <= 5.2 + n * 2) return 'rock'; // quarry apron
+
+  // Forest south-east of the gate (lumber camp inside it)
+  if (Math.hypot((gx - 38) * 0.85, gy - 35.5) <= 8 + n * 3) return 'forest';
+  if (gx >= 27 && gy >= 38 + n * 2) return 'forest';
+  if (gx >= 44 + n * 2 && gy >= 30) return 'forest';
+
+  // Fertile plain north-east of the gate road (farm in the middle)
+  if (Math.hypot((gx - 41) * 0.8, gy - 20) <= 8.5 + n2 * 3 && kind !== 'water') return 'fertile';
+
+  // Dry caravan yard along the gate road
+  if (gx >= 36 && gx <= 42 && gy >= 26 && gy <= 29 + (n > 0.55 ? 1 : 0)) return 'sand';
+  return kind;
+}
+
+/** Rectangles (inclusive) that must be flat & dry so nothing is washed away by the world generator. */
+function isSiteApron(gx: number, gy: number): boolean {
+  return (
+    (gx >= 35 && gx <= 41 && gy >= 8 && gy <= 14) || // quarry
+    (gx >= 34 && gx <= 40 && gy >= 31 && gy <= 37) || // lumber
+    (gx >= 35 && gx <= 41 && gy >= 17 && gy <= 23) || // farm
+    (gx >= 35 && gx <= 41 && gy >= 25 && gy <= 30) // market
+  );
+}
+
 export function buildIsoTerrainMap(
   _stage: 1 | 2 | 3 | 4 = 4,
   world?: GeneratedWorld
@@ -323,31 +394,22 @@ export function buildIsoTerrainMap(
             kind = 'fertile';
           }
         }
-      } else {
-        // Fallback default layout when called without a world instance
-        if (gy >= 7 && gy <= 12 && gx >= 17 && gx <= 31) kind = 'rock';
-        if (gx >= 7 && gx <= 12 && gy >= 17 && gy <= 31) kind = 'forest';
-        if (gx >= 36 && gx <= 40 && gy >= 15 && gy <= 22) kind = 'fertile';
-        if (gx >= 41 && gx <= 43 && gy >= 4 && gy <= 44) kind = 'water';
+      } else if (gx >= 41 && gx <= 43 && gy >= 4 && gy <= 44) {
+        // Fallback (no world instance): a river along the east edge so the map is not all desert
+        kind = 'water';
       }
 
-      // Level dry flat plateau for the Citadel perimeter apron (12..36) and 1-tile aprons around outskirt buildings
+      // Level dry flat plateau for the Citadel perimeter apron (12..36) and the resource-site aprons
       const inWallApron = gx >= 12 && gx <= 36 && gy >= 12 && gy <= 36;
-      const nearOutskirts =
-        (gx >= 22 && gx <= 26 && gy >= 8 && gy <= 12) || // quarry_1 apron
-        (gx >= 8 && gx <= 12 && gy >= 22 && gy <= 26) || // lumber_1 apron
-        (gx >= 36 && gx <= 39 && gy >= 18 && gy <= 22) || // farm_1 apron
-        (gx >= 22 && gx <= 26 && gy >= 36 && gy <= 39); // market_1 apron
-      if ((inWallApron || nearOutskirts) && (kind === 'water' || kind === 'mount')) {
-        if (kind === 'mount') {
-          kind = 'rock';
-        } else if (gx >= 22 && gx <= 26 && gy >= 36 && gy <= 39) {
-          kind = 'sand';
-        } else if (gx >= 22 && gx <= 26 && gy >= 8 && gy <= 12) {
-          kind = 'rock';
-        } else {
-          kind = 'fertile';
-        }
+      if ((inWallApron || isSiteApron(gx, gy)) && (kind === 'water' || kind === 'mount')) {
+        kind = 'fertile';
+      }
+
+      // Natural biomes around the sites (mountains, forest, plain, caravan yard)
+      if (!(gx >= CITADEL_RING.minX && gx <= CITADEL_RING.maxX && gy >= CITADEL_RING.minY && gy <= CITADEL_RING.maxY)) {
+        kind = stampSiteBiome(gx, gy, kind);
+        // keep a clean outer apron around the walls free of peaks
+        if (inWallApron && kind === 'mount') kind = 'rock';
       }
 
       // Preserve Stage-1 required terrain pads directly beneath outskirt blueprints
@@ -366,6 +428,11 @@ export function buildIsoTerrainMap(
         kind = 'courtyard';
       }
 
+      // Dirt cart tracks branching off the Gate Road to every resource site
+      if (OUTSIDE_ROAD_TILES.has(`${gx},${gy}`)) {
+        kind = kind === 'water' ? 'bridge' : 'road';
+      }
+
       // Clear Dirt Caravan & Siege Road exiting the 2-tile Gate straight to the map edge (gx=30..47, gy=24..25)
       if (
         gx >= CITADEL_RING.gateX &&
@@ -381,6 +448,7 @@ export function buildIsoTerrainMap(
         unlocked,
         worldRes: resAnchorByKey.get(`${gx},${gy}`) ?? null,
         worldShore,
+        paved: kind === 'courtyard' && COURTYARD_PAVED_TILES.has(`${gx},${gy}`),
       });
     }
   }

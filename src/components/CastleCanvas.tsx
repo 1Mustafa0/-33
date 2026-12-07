@@ -30,6 +30,7 @@ import {
   type IsoTerrainCell,
   type WallRingTile,
 } from '../engine/isoGrid';
+import { COURTYARD_PAVED_TILES, OUTSIDE_ROAD_TILES } from '../config/architecture';
 import {
   FARM_PATH_TO_STORAGE,
   FORGE_TO_DEPOT_PATH,
@@ -104,11 +105,13 @@ const DAILY_STROLLS: Array<{
 }> = [
   {
     pts: [
-      { gx: 26.5, gy: 18.8 },
-      { gx: 26.4, gy: 24.8 },
+      { gx: 25.0, gy: 16.5 },
+      { gx: 25.0, gy: 20.6 },
+      { gx: 27.4, gy: 21.6 },
+      { gx: 27.4, gy: 24.9 },
       { gx: 32.5, gy: 25.0 },
     ],
-    periodMs: 16000,
+    periodMs: 18000,
     phase: 0.1,
     tunic: '#7C2D12',
     hat: '#E7E5E4',
@@ -117,11 +120,12 @@ const DAILY_STROLLS: Array<{
   },
   {
     pts: [
-      { gx: 26.2, gy: 25.4 },
-      { gx: 22.0, gy: 26.3 },
-      { gx: 21.8, gy: 20.8 },
+      { gx: 16.0, gy: 25.0 },
+      { gx: 21.6, gy: 25.0 },
+      { gx: 21.6, gy: 27.4 },
+      { gx: 26.4, gy: 27.4 },
     ],
-    periodMs: 14000,
+    periodMs: 15000,
     phase: 0.45,
     tunic: '#1D4ED8',
     hat: '#FDE68A',
@@ -130,16 +134,18 @@ const DAILY_STROLLS: Array<{
 ];
 
 const WELL_PATH_NORTH: GridPoint[] = [
-  { gx: 26.4, gy: 18.8 },
-  { gx: 26.4, gy: 24.4 },
-  { gx: 26.4, gy: 26.35 },
-  { gx: 26.85, gy: 26.45 },
+  { gx: 25.0, gy: 16.5 },
+  { gx: 25.0, gy: 20.6 },
+  { gx: 27.4, gy: 21.6 },
+  { gx: 27.4, gy: 26.4 },
+  { gx: 27.0, gy: 26.8 },
 ];
 
 const WELL_PATH_SOUTH: GridPoint[] = [
-  { gx: 26.45, gy: 29.8 },
-  { gx: 26.45, gy: 26.8 },
-  { gx: 26.85, gy: 26.65 },
+  { gx: 25.0, gy: 32.5 },
+  { gx: 25.0, gy: 28.4 },
+  { gx: 26.4, gy: 27.4 },
+  { gx: 26.8, gy: 27.2 },
 ];
 
 const LANTERN_POSTS: ReadonlyArray<readonly [number, number]> = [
@@ -147,7 +153,14 @@ const LANTERN_POSTS: ReadonlyArray<readonly [number, number]> = [
   [32.4, 25.92],
   [29.2, 24.08],
   [29.2, 25.92],
-  [26.2, 25.92],
+  [27.3, 21.2],
+  [21.2, 27.3],
+  [24.08, 18.5],
+  [25.92, 18.5],
+  [24.08, 31.0],
+  [25.92, 31.0],
+  [18.2, 24.08],
+  [18.2, 25.92],
 ];
 
 function pingPongPath(pts: GridPoint[], tNorm: number): {
@@ -2045,71 +2058,87 @@ function drawBlueprintPlinth(
 }
 
 /**
- * Draws cobbled inner courtyard supply lanes & outer camp dirt paths connecting
- * every resource site cleanly along exact 1-tile corridors through the 2-tile Gatehouse.
+ * Tile-based roads: cobbled streets inside the walls (Royal Avenue, keep plaza,
+ * district lanes) and packed-earth cart tracks outside the gate.
  */
 function drawLogisticsRoads(ctx: CanvasRenderingContext2D) {
-  const drawLane = (pts: GridPoint[], color: string, width: number, dashed = false) => {
-    ctx.save();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    if (dashed) ctx.setLineDash([4, 5]);
-    ctx.beginPath();
-    pts.forEach((pt, idx) => {
-      const p = gridToIsoLocal(pt.gx, pt.gy);
-      if (idx === 0) ctx.moveTo(p.x, p.y);
-      else ctx.lineTo(p.x, p.y);
-    });
-    ctx.stroke();
-    ctx.restore();
+  const rnd = (gx: number, gy: number, k: number) => {
+    const v = Math.sin(gx * 127.1 + gy * 311.7 + k * 74.7) * 43758.5453;
+    return v - Math.floor(v);
   };
+  const diamondPath = (gx: number, gy: number, inset = 0) => {
+    const t = gridToIsoLocal(gx, gy);
+    const hw = ISO_TILE_W * 0.5 - inset * 2;
+    const hh = ISO_TILE_H * 0.5 - inset;
+    ctx.beginPath();
+    ctx.moveTo(t.x, t.y + inset);
+    ctx.lineTo(t.x + hw, t.y + ISO_TILE_H * 0.5);
+    ctx.lineTo(t.x, t.y + ISO_TILE_H - inset);
+    ctx.lineTo(t.x - hw, t.y + ISO_TILE_H * 0.5);
+    ctx.closePath();
+    void hh;
+  };
+  const has = (set: ReadonlySet<string>, gx: number, gy: number) => set.has(`${gx},${gy}`);
 
-  // Grand Royal Stone-Cobbled Avenue (Gate 34 -> Keep Steps 26)
-  drawLane(
-    [
-      { gx: 33.8, gy: 25.0 },
-      { gx: 26.2, gy: 25.0 },
-    ],
-    'rgba(154, 134, 102, 0.62)',
-    18
-  );
-  // Inner Courtyard Service Streets strictly along the orthogonal 1-tile alleys
-  drawLane(
-    [
-      { gx: 26.4, gy: 31.2 },
-      { gx: 26.4, gy: 16.5 },
-    ],
-    'rgba(148, 126, 94, 0.44)',
-    10
-  );
-  drawLane(
-    [
-      { gx: 26.4, gy: 26.5 },
-      { gx: 21.8, gy: 26.5 },
-      { gx: 21.8, gy: 20.5 },
-    ],
-    'rgba(148, 126, 94, 0.45)',
-    11
-  );
-  drawLane(
-    [
-      { gx: 26.4, gy: 26.5 },
-      { gx: 23.2, gy: 26.6 },
-      { gx: 20.2, gy: 27.1 },
-    ],
-    'rgba(148, 126, 94, 0.48)',
-    11
-  );
+  // Outside: dirt cart tracks
+  OUTSIDE_ROAD_TILES.forEach((key) => {
+    const [gx, gy] = key.split(',').map(Number);
+    diamondPath(gx, gy);
+    ctx.fillStyle = rnd(gx, gy, 1) > 0.5 ? 'rgba(150,112,64,0.88)' : 'rgba(138,102,58,0.88)';
+    ctx.fill();
+    const t = gridToIsoLocal(gx, gy);
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = `rgba(${90 + rnd(gx, gy, i) * 30},${66 + rnd(gx, gy, i + 9) * 20},40,0.45)`;
+      ctx.fillRect(
+        t.x + (rnd(gx, gy, i + 3) - 0.5) * ISO_TILE_W * 0.5,
+        t.y + ISO_TILE_H * (0.25 + rnd(gx, gy, i + 5) * 0.5),
+        2.2,
+        1.4
+      );
+    }
+  });
 
-  // Outer dirt supply & cart tracks strictly along dedicated 1-tile lanes
-  drawLane(QUARRY_PATH_OUT.slice(4), 'rgba(140, 104, 56, 0.58)', 12);
-  drawLane(FARM_PATH_TO_STORAGE.slice(0, 3), 'rgba(140, 104, 56, 0.52)', 10);
-  drawLane(LUMBER_PATH_TO_STORAGE.slice(0, 5), 'rgba(140, 104, 56, 0.52)', 11);
-  drawLane(MARKET_PATH_TO_PLAZA.slice(0, 4), 'rgba(140, 104, 56, 0.48)', 10);
-  // Subtle wheel-rut tracks along stone quarry cart lane
-  drawLane(QUARRY_PATH_OUT.slice(4), 'rgba(78, 56, 30, 0.36)', 2, true);
+  // Inside: cobbled paving with stone curbs on the open sides
+  COURTYARD_PAVED_TILES.forEach((key) => {
+    const [gx, gy] = key.split(',').map(Number);
+    diamondPath(gx, gy);
+    const l = 0.5 + rnd(gx, gy, 2) * 0.12;
+    ctx.fillStyle = `rgb(${Math.round(172 * l * 1.5)},${Math.round(160 * l * 1.5)},${Math.round(140 * l * 1.5)})`;
+    ctx.fill();
+    const t = gridToIsoLocal(gx, gy);
+    ctx.strokeStyle = 'rgba(70,60,48,0.32)';
+    ctx.lineWidth = 0.7;
+    for (let r = 1; r <= 3; r++) {
+      const yy = t.y + (ISO_TILE_H * r) / 4;
+      const half = ISO_TILE_W * 0.5 * (1 - Math.abs(r - 2) / 2) * (r === 2 ? 1 : 0.5);
+      ctx.beginPath();
+      ctx.moveTo(t.x - half, yy);
+      ctx.lineTo(t.x + half, yy);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = 'rgba(60,52,42,0.25)';
+      ctx.fillRect(t.x + (rnd(gx, gy, i + 7) - 0.5) * ISO_TILE_W * 0.45, t.y + ISO_TILE_H * (0.3 + rnd(gx, gy, i) * 0.4), 2, 1.2);
+    }
+    // curbs
+    const hw = ISO_TILE_W * 0.5;
+    const hh = ISO_TILE_H * 0.5;
+    const edges: Array<[number, number, number, number, number, number]> = [
+      [gx, gy - 1, t.x, t.y, t.x + hw, t.y + hh], // north-east edge
+      [gx + 1, gy, t.x + hw, t.y + hh, t.x, t.y + ISO_TILE_H], // south-east edge
+      [gx, gy + 1, t.x, t.y + ISO_TILE_H, t.x - hw, t.y + hh], // south-west edge
+      [gx - 1, gy, t.x - hw, t.y + hh, t.x, t.y], // north-west edge
+    ];
+    ctx.strokeStyle = 'rgba(214,204,182,0.7)';
+    ctx.lineWidth = 1.6;
+    for (const [nx, ny, x1, y1, x2, y2] of edges) {
+      if (has(COURTYARD_PAVED_TILES, nx, ny)) continue;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+  });
   void FORGE_TO_DEPOT_PATH;
 }
 
@@ -3193,6 +3222,44 @@ function drawGatehouseLowerPassage(
       ctx.stroke();
     }
   }
+
+  // Dressed voussoir stones framing the arch (outer face) + iron portcullis grid when open
+  {
+    for (let k = 0; k < 7; k++) {
+      const yy = gateCenterY - 0.9 + (k * 1.8) / 6;
+      const v1 = gridToIsoLocal(cx + 0.5, yy - 0.13);
+      const v2 = gridToIsoLocal(cx + 0.5, yy + 0.13);
+      ctx.fillStyle = k % 2 ? '#CFC6B4' : '#A79C87';
+      ctx.beginPath();
+      ctx.moveTo(v1.x, v1.y - doorHeight);
+      ctx.lineTo(v2.x, v2.y - doorHeight);
+      ctx.lineTo(v2.x, v2.y - doorHeight - 6);
+      ctx.lineTo(v1.x, v1.y - doorHeight - 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(50,40,30,0.4)';
+      ctx.lineWidth = 0.6;
+      ctx.stroke();
+    }
+    if (gateOpen) {
+      ctx.strokeStyle = '#2B3138';
+      ctx.lineWidth = 1.3;
+      for (let k = 0; k < 6; k++) {
+        const yy = gateCenterY - 0.8 + (k * 1.6) / 5;
+        const g = gridToIsoLocal(cx + 0.46, yy);
+        ctx.beginPath();
+        ctx.moveTo(g.x, g.y - doorHeight);
+        ctx.lineTo(g.x, g.y - doorHeight + 9);
+        ctx.stroke();
+      }
+      const gl = gridToIsoLocal(cx + 0.46, gateCenterY - 0.8);
+      const gr = gridToIsoLocal(cx + 0.46, gateCenterY + 0.8);
+      ctx.beginPath();
+      ctx.moveTo(gl.x, gl.y - doorHeight + 4);
+      ctx.lineTo(gr.x, gr.y - doorHeight + 4);
+      ctx.stroke();
+    }
+  }
 }
 
 function drawGatehouseArchBridge(
@@ -3395,9 +3462,28 @@ function drawAutoWallTile(
       );
     }
 
+    // Plinth ring + ashlar courses on the two visible faces
+    drawIsoPrism(ctx, cx, cy, 1.26, 1.26, 7, '#B7AC96', '#8C8068', '#6F6552', outline);
+    {
+      const c0 = gridToIsoLocal(cx, cy);
+      const hw = ISO_TILE_W * 0.56 * 0.5;
+      ctx.lineWidth = 0.8;
+      ctx.strokeStyle = 'rgba(60,50,38,0.35)';
+      for (let h = 12; h < e.gateTowerDeck - 2; h += 6) {
+        // left (south-west) face
+        ctx.beginPath();
+        ctx.moveTo(c0.x - hw * 2 + 1, c0.y + ISO_TILE_H * 0.3 - h);
+        ctx.lineTo(c0.x, c0.y + ISO_TILE_H * 0.58 - h);
+        // right (south-east) face
+        ctx.lineTo(c0.x + hw * 2 - 1, c0.y + ISO_TILE_H * 0.3 - h);
+        ctx.stroke();
+      }
+    }
     const slit = gridToIsoLocal(cx + 0.42, cy + 0.15);
     ctx.fillStyle = '#241D15';
     ctx.fillRect(slit.x - 1.6, slit.y - 44, 3.2, 13);
+    const slit2 = gridToIsoLocal(cx - 0.1, cy + 0.5);
+    ctx.fillRect(slit2.x - 1.6, slit2.y - 40, 3.2, 12);
 
     const flagBase = gridToIsoLocal(cx, cy);
     const wave = Math.sin(now * 0.006 + cy) * 1.8;

@@ -134,7 +134,7 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'ثكنات الجند',
     zone: 'courtyard',
     tier: 'workshop',
-    minGx: 18,
+    minGx: 28,
     minGy: 19,
     w: 3,
     h: 3,
@@ -146,8 +146,8 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'المسبك والحدادة',
     zone: 'courtyard',
     tier: 'workshop',
-    minGx: 18,
-    minGy: 26,
+    minGx: 27,
+    minGy: 29,
     w: 2,
     h: 2,
     heightPx: CASTLE_ENGINEERING.elevationsPx.workshopRoofPeak + 4,
@@ -158,8 +158,8 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'مخزن الموارد والأدوات',
     zone: 'courtyard',
     tier: 'civilian',
-    minGx: 21,
-    minGy: 27,
+    minGx: 30,
+    minGy: 28,
     w: 3,
     h: 2,
     heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak - 4,
@@ -171,24 +171,22 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     zone: 'courtyard',
     tier: 'civilian',
     minGx: 27,
-    minGy: 26,
+    minGy: 27,
     w: 1,
     h: 1,
     heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak - 2,
     allowedTerrain: ['courtyard'],
   }),
   // 14 Residential Commoner House Plots (2x2 each, 6 citizens per house).
-  // Numbering == growth order, so the town grows district by district instead of randomly:
-  //   1-6   gate district: two columns of houses fronting the Royal Avenue and the north-east street
-  //   7-9   south-east by the well and plaza
-  //   10-12 inner north row (beside the barracks / above the keep)
-  //   13-14 inner south row (below the storage yard)
+  // Numbering == growth order. The residential quarter lies in the quiet west half of the
+  // courtyard, away from the gate/industry: first the houses fronting the West Street
+  // (1-4), then the next blocks outward (5-14), always joined by 1-tile lanes.
   house_1: makeBlueprint({
     id: 'house_1',
     labelAr: 'بيت الرعية #1',
     zone: 'courtyard',
     tier: 'civilian',
-    minGx: 27,
+    minGx: 18,
     minGy: 22,
     w: 2,
     h: 2,
@@ -200,8 +198,8 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'بيت الرعية #2',
     zone: 'courtyard',
     tier: 'civilian',
-    minGx: 30,
-    minGy: 22,
+    minGx: 18,
+    minGy: 26,
     w: 2,
     h: 2,
     heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
@@ -212,8 +210,8 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'بيت الرعية #3',
     zone: 'courtyard',
     tier: 'civilian',
-    minGx: 27,
-    minGy: 19,
+    minGx: 15,
+    minGy: 22,
     w: 2,
     h: 2,
     heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
@@ -224,8 +222,8 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'بيت الرعية #4',
     zone: 'courtyard',
     tier: 'civilian',
-    minGx: 30,
-    minGy: 19,
+    minGx: 15,
+    minGy: 26,
     w: 2,
     h: 2,
     heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
@@ -236,8 +234,8 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'بيت الرعية #5',
     zone: 'courtyard',
     tier: 'civilian',
-    minGx: 27,
-    minGy: 16,
+    minGx: 18,
+    minGy: 19,
     w: 2,
     h: 2,
     heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
@@ -248,8 +246,8 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'بيت الرعية #6',
     zone: 'courtyard',
     tier: 'civilian',
-    minGx: 30,
-    minGy: 16,
+    minGx: 18,
+    minGy: 29,
     w: 2,
     h: 2,
     heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
@@ -260,8 +258,8 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'بيت الرعية #7',
     zone: 'courtyard',
     tier: 'civilian',
-    minGx: 30,
-    minGy: 26,
+    minGx: 15,
+    minGy: 19,
     w: 2,
     h: 2,
     heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
@@ -272,7 +270,7 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'بيت الرعية #8',
     zone: 'courtyard',
     tier: 'civilian',
-    minGx: 27,
+    minGx: 15,
     minGy: 29,
     w: 2,
     h: 2,
@@ -284,8 +282,8 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'بيت الرعية #9',
     zone: 'courtyard',
     tier: 'civilian',
-    minGx: 30,
-    minGy: 29,
+    minGx: 21,
+    minGy: 19,
     w: 2,
     h: 2,
     heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
@@ -296,8 +294,8 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'بيت الرعية #10',
     zone: 'courtyard',
     tier: 'civilian',
-    minGx: 22,
-    minGy: 19,
+    minGx: 18,
+    minGy: 16,
     w: 2,
     h: 2,
     heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
@@ -308,8 +306,8 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'بيت الرعية #11',
     zone: 'courtyard',
     tier: 'civilian',
-    minGx: 22,
-    minGy: 16,
+    minGx: 18,
+    minGy: 32,
     w: 2,
     h: 2,
     heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
@@ -320,7 +318,7 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'بيت الرعية #12',
     zone: 'courtyard',
     tier: 'civilian',
-    minGx: 18,
+    minGx: 15,
     minGy: 16,
     w: 2,
     h: 2,
@@ -332,8 +330,8 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'بيت الرعية #13',
     zone: 'courtyard',
     tier: 'civilian',
-    minGx: 22,
-    minGy: 30,
+    minGx: 15,
+    minGy: 32,
     w: 2,
     h: 2,
     heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
@@ -344,8 +342,8 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'بيت الرعية #14',
     zone: 'courtyard',
     tier: 'civilian',
-    minGx: 19,
-    minGy: 30,
+    minGx: 21,
+    minGy: 16,
     w: 2,
     h: 2,
     heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
@@ -357,7 +355,7 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'محجر الصخور',
     zone: 'outskirts',
     tier: 'workshop',
-    minGx: 23,
+    minGx: 37,
     minGy: 9,
     w: 3,
     h: 3,
@@ -369,8 +367,8 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'معسكر الأخشاب',
     zone: 'outskirts',
     tier: 'civilian',
-    minGx: 9,
-    minGy: 23,
+    minGx: 36,
+    minGy: 33,
     w: 3,
     h: 3,
     heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak,
@@ -381,7 +379,7 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'الحقول والمخازن',
     zone: 'outskirts',
     tier: 'civilian',
-    minGx: 37,
+    minGx: 38,
     minGy: 19,
     w: 2,
     h: 3,
@@ -393,8 +391,8 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     labelAr: 'سوق القوافل',
     zone: 'outskirts',
     tier: 'civilian',
-    minGx: 23,
-    minGy: 37,
+    minGx: 37,
+    minGy: 27,
     w: 3,
     h: 2,
     heightPx: CASTLE_ENGINEERING.elevationsPx.civilianRoofPeak - 2,
@@ -422,8 +420,8 @@ export const COURTYARD_WALL_STAIRS: Array<{
   gy: number;
   axis: 'north_wall' | 'west_wall';
 }> = [
-  { gx: 23.0, gy: 15.24, axis: 'north_wall' },
-  { gx: 15.24, gy: 24.1, axis: 'west_wall' },
+  { gx: 24.5, gy: 15.24, axis: 'north_wall' },
+  { gx: 15.24, gy: 25.0, axis: 'west_wall' },
 ];
 
 export const TIER_LABELS_AR: Record<ElevationTier, string> = {
@@ -568,4 +566,56 @@ export function validateEngineeringBlueprints(
   }
 
   return { ok: errors.length === 0, errors };
+}
+
+
+// ---------------------------------------------------------------------------------------
+// Road network
+// ---------------------------------------------------------------------------------------
+const tileKey = (gx: number, gy: number) => `${gx},${gy}`;
+function rectTiles(minGx: number, maxGx: number, minGy: number, maxGy: number, out: Set<string>) {
+  for (let gx = minGx; gx <= maxGx; gx++) for (let gy = minGy; gy <= maxGy; gy++) out.add(tileKey(gx, gy));
+}
+
+/**
+ * Paved streets inside the walls.
+ *  - Royal Avenue: gate (34) -> plaza, 2 tiles wide (gy 24..25)
+ *  - Keep Plaza: 2-tile apron around the Keep (gx/gy 21..27)
+ *  - North / South / West streets leave the plaza towards the wall stairs and the housing blocks
+ *  - Service lanes: barracks parade (28..31 x 22..23), storage lane (gx 29), housing lanes (gx 17 & 20)
+ */
+export const COURTYARD_PAVED_TILES: ReadonlySet<string> = (() => {
+  const t = new Set<string>();
+  rectTiles(26, 33, 24, 25, t); // Royal Avenue
+  rectTiles(21, 27, 21, 27, t); // Keep Plaza (keep tiles removed below)
+  rectTiles(24, 25, 15, 20, t); // North street
+  rectTiles(24, 25, 28, 33, t); // South street
+  rectTiles(15, 20, 24, 25, t); // West street
+  rectTiles(28, 31, 22, 23, t); // Barracks parade ground
+  rectTiles(29, 29, 26, 30, t); // Storage / forge service lane
+  rectTiles(17, 17, 16, 23, t); // NW housing lane
+  rectTiles(17, 17, 26, 33, t); // SW housing lane
+  rectTiles(20, 20, 16, 23, t); // inner housing lane
+  for (const bp of Object.values(STAGE1_BLUEPRINTS)) {
+    for (let gx = bp.minGx; gx < bp.minGx + bp.w; gx++) {
+      for (let gy = bp.minGy; gy < bp.minGy + bp.h; gy++) t.delete(tileKey(gx, gy));
+    }
+  }
+  return t;
+})();
+
+/** Dirt cart tracks outside the walls that branch off the Gate Road (gy 24..25, east of the gate). */
+export const OUTSIDE_ROAD_TILES: ReadonlySet<string> = (() => {
+  const t = new Set<string>();
+  rectTiles(35, 35, 10, 23, t); // north track beside the wall
+  rectTiles(35, 35, 26, 35, t); // south track beside the wall
+  rectTiles(35, 38, 12, 12, t); // quarry spur
+  rectTiles(35, 38, 22, 22, t); // farm spur
+  rectTiles(35, 39, 26, 26, t); // market spur
+  rectTiles(35, 37, 32, 32, t); // lumber spur
+  return t;
+})();
+
+export function isCourtyardPaved(gx: number, gy: number): boolean {
+  return COURTYARD_PAVED_TILES.has(tileKey(gx, gy));
 }
