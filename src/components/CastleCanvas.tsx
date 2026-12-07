@@ -46,6 +46,7 @@ import {
   WORLD_RESOURCE_BY_ID,
 } from '../engine/worldGen';
 import { isGateOpenForEvacuation } from '../engine/simulation';
+import { TIERED_BUILDING_IDS, drawTieredBuilding } from './tieredBuildings';
 import type {
   BattlefieldCorpse,
   CastleStructure,
@@ -3743,6 +3744,36 @@ function drawDistinctiveBuilding(
     : isHovered
     ? '#FFF8EB'
     : 'rgba(28, 22, 16, 0.55)';
+
+  // Realistic, level-specific models (each upgrade level has its own silhouette)
+  if (TIERED_BUILDING_IDS.has(id)) {
+    const tbp = STAGE1_BLUEPRINTS[id as keyof typeof STAGE1_BLUEPRINTS];
+    if (tbp && (isSelected || isHovered)) drawBlueprintFootprintHighlight(ctx, tbp, outline);
+    drawTieredBuilding(ctx, id, gx, gy, {
+      level,
+      now,
+      workers: workersAssigned,
+      hpRatio,
+      outline,
+      plinth: (top, left, right, heightPx) => {
+        if (tbp) drawBlueprintPlinth(ctx, tbp, top, left, right, outline, heightPx);
+      },
+      damage: (dgx, dgy, elev) => drawMasonryCracksAndHp(ctx, dgx, dgy, elev, hpRatio),
+      parkedOxCart: (cgx, cgy) => drawMovingOxCart(ctx, cgx, cgy, 1, 0, false, 0),
+      camel: (cgx, cgy) => drawIsoCamel(ctx, cgx, cgy, now),
+      workshop:
+        id === 'forge_1'
+          ? {
+              craftedTools: workshopOpts?.inventory?.craftedTools ?? 14,
+              forgedWeapons: workshopOpts?.inventory?.forgedWeapons ?? 10,
+              ironStock: workshopOpts?.ironStock ?? 40,
+              cartActive: !!workshopOpts?.hasActiveForgeCart,
+            }
+          : undefined,
+      handCart: (cgx, cgy, cargo) => drawParkedTransportCart(ctx, cgx, cgy, 'handcart', cargo, 1),
+    });
+    return;
+  }
 
   if (id === 'keep_main') {
     const bp = STAGE1_BLUEPRINTS.keep_main;
