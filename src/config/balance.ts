@@ -19,6 +19,8 @@ export const GAME_BALANCE = {
     baseDailyBirthFraction: 0.024, // معدل التكاثر الأساسي اليومي لكل فرد
     naturalDeathFraction: 0.006, // معدل الوفاة الطبيعية اليومي
     exposureDeathPerUnhoused: 0.045, // وفيات يومية إضافية لكل فرد بلا مأوى
+    unhousedBirthPenaltyEach: 0.1, // كل فرد بلا مأوى يُنقص المواليد 10%
+    unhousedBirthFloor: 0.25, // لا تقل المواليد عن 25% حتى لا يحدث انهيار سكاني حلزوني
     famineDeathFraction: 0.055, // وفيات يومية عند انعدام المؤن تماماً
     lowFoodDeathFraction: 0.015, // وفيات سوء التغذية عند انخفاض المؤن دون 15
     siegeStressDeathFraction: 0.008, // إجهاد الحصار اليومي
@@ -28,6 +30,7 @@ export const GAME_BALANCE = {
   workerFoodPerDay: 0.5,
   facilityBaseCapacity: 30,
   facilityCapacityPerLevel: 10,
+  facilityOutputBonusPerLevel: 0.15, // كل مستوى فوق الأول يزيد إنتاج عمال المنشأة 15%
 
   // Starting Resources (Section 3)
   startingResources: {
@@ -62,6 +65,7 @@ export const GAME_BALANCE = {
   recoveryMoraleGainPerDay: 4,
   moraleWarningThreshold: 55,
   moraleDesertionThreshold: 40,
+  desertionSoldiersPerDay: 1, // soldiers who leave per game day while morale is under the threshold
 
   // Top Bar Resource Safety Alerts
   resourceSafety: {
@@ -75,50 +79,8 @@ export const GAME_BALANCE = {
     } satisfies Record<ResourceKey, number>,
   },
 
-  // Defense Structures (Section 3)
-  defenses: {
-    wall: {
-      baseHp: 1000,
-      firstUpgradeCost: { stone: 150 } satisfies Partial<Resources>,
-      maxLevel: 3,
-      upgradeImpactMultiplier: 1.4,
-      upgradeCostMultiplier: 1.8,
-    },
-    gate: {
-      baseHp: 600,
-      firstUpgradeCost: { stone: 60, iron: 30 } satisfies Partial<Resources>,
-      maxLevel: 3,
-      upgradeImpactMultiplier: 1.4,
-      upgradeCostMultiplier: 1.8,
-    },
-    archer_tower: {
-      baseHp: 460,
-      buildCost: { wood: 80, stone: 60 } satisfies Partial<Resources>,
-      maxLevel: 3,
-      archerRangeAndDamageBonus: 0.25,
-      upgradeImpactMultiplier: 1.4,
-      upgradeCostMultiplier: 1.8,
-    },
-    mangonel: {
-      baseHp: 380,
-      buildCost: { wood: 120, iron: 40 } satisfies Partial<Resources>,
-      maxLevel: 3,
-      minSafeRange: 95,
-      maxRange: 370,
-      fireIntervalSec: 3.5,
-      upgradeImpactMultiplier: 1.4,
-      upgradeCostMultiplier: 1.8,
-    },
-    oil_trap: {
-      baseHp: 320,
-      buildCost: { iron: 30, gold: 40 } satisfies Partial<Resources>,
-      maxLevel: 3,
-      chargeWoodCost: 20,
-      reheatSec: 30,
-      upgradeImpactMultiplier: 1.4,
-      upgradeCostMultiplier: 1.8,
-    },
-  },
+  // Building stats (HP, build/upgrade costs, max level) are defined once, in data/gameData.ts BUILDING_SPECS.
+  // A second, unused copy used to live here with different numbers and was removed to avoid confusion.
 
   // Soldiers (Section 4) — logically linked to manpower, forged weapons/tools, gold, materials & provisions
   soldiers: {
@@ -231,14 +193,16 @@ export const GAME_BALANCE = {
       iron: 4,
       gold: 1,
     } satisfies Record<ResourceKey, number>,
-    scarcityMultiplier: {
-      abundant: 0.8,
-      normal: 1.0,
-      scarce: 1.3,
+    // Caravans pay back a share of the cargo's gold value (see engine/trade.ts). The best possible
+    // rate is capped at 1.0 so that no chain of caravans can ever create resources from nothing.
+    caravan: {
+      baseRate: 0.7,
+      tradeTreatyBonus: 0.05,
+      allianceBonus: 0.05,
+      scarceGiveBonus: 0.1, // the partner is short of what you send
+      specialtyReceiveBonus: 0.1, // you take the partner's specialty
+      maxRate: 1.0,
     },
-    tradeTreatyMultiplier: 0.9,
-    sellBackRatio: 0.7,
-    slippagePer10Units: 0.02,
   },
 
   // Diplomacy Thresholds (Section 7)
@@ -304,6 +268,8 @@ export const GAME_BALANCE = {
     occupyImmediateLootRatio: 0.4,
     dailyTributeGold: 18,
     dailyTributeSpecialty: 12,
+    // كل جندي مرابط في قلعة محتلة يأكل ويتقاضى راتباً من خزينتك (سابقاً كانت الحامية تُكلّف 0)
+    garrisonUpkeepPerSoldier: { food: 1, gold: 0.5 },
   },
 } as const;
 

@@ -9,6 +9,7 @@ import type {
   WorkshopInventory,
 } from '../types/game';
 import { CITADEL_RING } from './isoGrid';
+import { getFacilityOutputMultiplier } from './economy';
 
 export interface GridPoint {
   gx: number;
@@ -669,8 +670,9 @@ export function stepCastleLogistics(state: GameState, dt: number): void {
     if (!rule) continue;
     const resMod = worldMods ? worldMods[rule.resource] ?? 1 : 1;
     if (resMod <= 0) continue;
-    const perSec = (f.workersAssigned * rule.amount * resMod) / GAME_BALANCE.dayDurationSec;
-    const cap = Math.max(120, f.workersAssigned * rule.amount * resMod * 3);
+    const effectiveWorkers = f.workersAssigned * getFacilityOutputMultiplier(f.level);
+    const perSec = (effectiveWorkers * rule.amount * resMod) / GAME_BALANCE.dayDurationSec;
+    const cap = Math.max(120, effectiveWorkers * rule.amount * resMod * 3);
     state.facilityBuffers[rule.resource] = Math.min(
       cap,
       state.facilityBuffers[rule.resource] + perSec * dt
@@ -718,10 +720,11 @@ export function stepCastleLogistics(state: GameState, dt: number): void {
         (carrier.ironReserved ?? 0) <= 0
       ) {
         if (workers <= 0) continue;
+        const effectiveWorkers = workers * getFacilityOutputMultiplier(f?.level ?? 1);
         const ironMod = worldMods ? worldMods.iron ?? 1 : 1;
         if (ironMod > 0) {
           const desiredBatch = Number(
-            Math.max(0.5, ((workers * 1 * ironMod) / GAME_BALANCE.dayDurationSec) * 4.8).toFixed(2)
+            Math.max(0.5, ((effectiveWorkers * 1 * ironMod) / GAME_BALANCE.dayDurationSec) * 4.8).toFixed(2)
           );
           if (state.resources.wood < 0.5) {
             // Wait at storage depot until timber carrier delivers wood
@@ -741,7 +744,7 @@ export function stepCastleLogistics(state: GameState, dt: number): void {
           // No mountain iron veins nearby: cannot extract raw iron!
           // Can only smith stocked/imported iron ingots + wood into crafted tools & weapons.
           const desiredBatch = Number(
-            Math.max(0.5, ((workers * 1) / GAME_BALANCE.dayDurationSec) * 4.8).toFixed(2)
+            Math.max(0.5, ((effectiveWorkers * 1) / GAME_BALANCE.dayDurationSec) * 4.8).toFixed(2)
           );
           if (state.resources.wood < 0.5 || state.resources.iron < 0.5) {
             const pt = samplePolyline(spec.toSourcePath, 0);

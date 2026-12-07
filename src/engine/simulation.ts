@@ -1452,11 +1452,14 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
       includeProduction: false,
       totalWorkers: state.civilianPopulation ?? GAME_BALANCE.startingPopulation,
       worldModifiers: state.worldSummary?.modifiers,
+      desertionProgress: state.desertionProgress ?? 0,
+      occupiedKingdoms: state.kingdoms,
     }
   );
   state.resources = ecoResult.resources;
   state.morale = ecoResult.morale;
   state.desertionWarning = ecoResult.desertionWarning;
+  state.desertionProgress = ecoResult.desertionProgress;
 
   // Step logistics carriers: stockpiles ONLY rise when cargo arrives at depot/keep
   stepCastleLogistics(state, dt);
@@ -1475,7 +1478,8 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
   // Barracks training queue
   const barracks = state.structures.find((s) => s.type === 'barracks');
   const trainSpeed = barracks && barracks.built ? 1 + (barracks.level - 1) * 0.25 : 1;
-  if (state.trainingQueue.length > 0 && state.resources.gold > 0) {
+  // Training is paid for when queued, so it keeps progressing even with an empty treasury
+  if (state.trainingQueue.length > 0) {
     const currentOrder = state.trainingQueue[0];
     currentOrder.remainingSec -= dt * trainSpeed;
     if (currentOrder.remainingSec <= 0) {

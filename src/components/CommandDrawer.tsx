@@ -20,6 +20,7 @@ import {
   Package,
 } from 'lucide-react';
 import ArtIcon from './ArtIcon';
+import { computeCaravanReturn } from '../engine/trade';
 import { getStructureBlueprintInfo, STAGE1_BLUEPRINTS } from '../config/architecture';
 import { GAME_BALANCE, type EconomicBuildingType } from '../config/balance';
 import {
@@ -249,31 +250,17 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
   }
 
   // Dynamic trade rate based on treaty & kingdom specialty/scarcity
-  const calculateTradeReceive = (
-    k: Kingdom,
-    give: ResourceKey,
-    receive: ResourceKey,
-    amt: number
-  ) => {
-    if (give === receive) return amt;
-    let mult = 0.85;
-    if (k.treaties.trade) mult += 0.25;
-    if (k.treaties.alliance) mult += 0.15;
-    if (give === k.scarcityKey) mult += 0.25;
-    if (receive === k.specialtyKey) mult += 0.2;
-    return Math.round(amt * mult);
-  };
-
-  const tradeExpectedOut = calculateTradeReceive(
+  const tradeExpectedOut = computeCaravanReturn(
     selectedKingdom,
     tradeGive,
-    tradeReceive,
-    tradeAmount
+    tradeAmount,
+    tradeReceive
   );
   const canTradeWithSelected =
     selectedKingdom.stance !== 'war' &&
     selectedKingdom.stance !== 'hostile' &&
     tradeGive !== tradeReceive &&
+    tradeExpectedOut >= 1 &&
     state.resources[tradeGive] >= tradeAmount;
 
   return (

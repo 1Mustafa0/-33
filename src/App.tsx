@@ -51,6 +51,7 @@ import {
 import { computeMilitaryPowerReport } from './engine/military';
 import { getTotalLogisticsInTransit } from './engine/logistics';
 import { loadGameFromStorage, saveGameToStorage } from './engine/storage';
+import { computeCaravanReturn } from './engine/trade';
 import {
   addChronicle,
   canAfford,
@@ -485,13 +486,15 @@ export default function App() {
   ) => {
     const s = stateRef.current;
     const k = s.kingdoms.find((item) => item.id === kingdomId);
-    if (!k || s.resources[giveResource] < giveAmount) return;
-    let mult = 0.85;
-    if (k.treaties.trade) mult += 0.25;
-    if (k.treaties.alliance) mult += 0.15;
-    if (giveResource === k.scarcityKey) mult += 0.25;
-    if (receiveResource === k.specialtyKey) mult += 0.2;
-    const receiveAmount = Math.round(giveAmount * mult);
+    if (!k || giveResource === receiveResource || !(giveAmount > 0)) return;
+    if (!k.occupied && (k.stance === 'war' || k.stance === 'hostile')) return;
+    if (s.resources[giveResource] < giveAmount) return;
+    const receiveAmount = computeCaravanReturn(k, giveResource, giveAmount, receiveResource);
+    if (receiveAmount < 1) {
+      addChronicle(s, 'economy', 'الكمية المرسلة أقل من أن تعود بأي حمولة؛ زد الكمية.');
+      forceSyncUI();
+      return;
+    }
 
     s.resources[giveResource] -= giveAmount;
     s.expeditions.push({

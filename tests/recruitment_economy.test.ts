@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { GAME_BALANCE } from '../src/config/balance';
 import {
   checkRecruitmentEligibility,
   createInitialGameState,
@@ -106,6 +107,8 @@ keep.level = 2;
 ensurePopulationState(state);
 assert.equal(state.maxPopulation, 64, 'Keep Level 2 must raise maxPopulation to 64');
 
+// Growth needs roofs: unhoused citizens throttle births, so provide housing for the grown population
+state.builtHouses = Math.ceil((state.maxPopulation! - 8) / GAME_BALANCE.demographics.membersPerHouse);
 const popBeforeDay = state.civilianPopulation!;
 state.dayProgress = 0.997;
 stepGameSimulation(state, 0.05);

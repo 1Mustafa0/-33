@@ -492,6 +492,8 @@ export interface GameState {
   ratesPerMin: Resources;
   morale: number;
   desertionWarning?: boolean;
+  /** Elapsed fraction toward the next soldier leaving while morale is critically low. */
+  desertionProgress?: number;
   sallyActive: boolean;
   aiDoctrine: AIDoctrine;
   aiActionCooldown: number;

@@ -294,7 +294,7 @@ export function computePopulationDynamics(state: GameState): PopulationDynamicsR
       ? housing.housingCapacity > pop
         ? 1.15
         : 1.0
-      : Math.max(0.72, 1.0 - housing.unhousedCitizens * 0.03);
+      : Math.max(cfg.unhousedBirthFloor, 1.0 - housing.unhousedCitizens * cfg.unhousedBirthPenaltyEach);
 
   const moraleFactor = morale >= 85 ? 1.2 : morale >= 65 ? 1.0 : morale >= 45 ? 0.55 : 0;
 
@@ -304,6 +304,9 @@ export function computePopulationDynamics(state: GameState): PopulationDynamicsR
       ? Number((baseRate * nutritionFactor * housingFactor * moraleFactor).toFixed(2))
       : 0;
 
+  // NOTE: `village_well` is not a buildable structure in state.structures (it exists only as a
+  // decorative blueprint/canvas anchor), so `well` is normally undefined and the sanitation bonus
+  // is effectively always on. It only switches off if a well structure is added and destroyed.
   const well = state.structures.find((s) => s.id === 'village_well');
   const wellIntact = !well || (well.built && well.hp > 0);
   const wellSanitationFactor = wellIntact ? cfg.wellSanitationFactor : 1.0;

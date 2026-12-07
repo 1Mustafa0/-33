@@ -23,6 +23,9 @@ export interface EconomyBreakdown {
   workerFoodUpkeepPerDay: number;
   armyFoodUpkeepPerDay: number;
   armyGoldUpkeepPerDay: number;
+  /** Upkeep of soldiers stationed in occupied castles (kingdom.garrisonAssigned). */
+  garrisonFoodUpkeepPerDay: number;
+  garrisonGoldUpkeepPerDay: number;
   woodConsumedByForgePerDay: number;
   netPerDay: Resources;
   totalAssignedWorkers: number;
@@ -34,6 +37,11 @@ export function getFacilityCapacity(level: number): number {
     GAME_BALANCE.facilityBaseCapacity +
     Math.max(0, level - 1) * GAME_BALANCE.facilityCapacityPerLevel
   );
+}
+
+/** Output multiplier earned by upgrading an economic facility (level 1 = ×1). */
+export function getFacilityOutputMultiplier(level: number): number {
+  return 1 + Math.max(0, level - 1) * GAME_BALANCE.facilityOutputBonusPerLevel;
 }
 
 export interface FacilitySourceStatus {
@@ -219,7 +227,7 @@ export function computeDailyEconomyBreakdown(
     if (f.type === 'forge') continue;
     const rule = GAME_BALANCE.productionPerWorkerPerDay[f.type];
     const mod = worldModifiers ? worldModifiers[rule.resource] ?? 1 : 1;
-    gross[rule.resource] += f.workers * rule.amount * mod;
+    gross[rule.resource] += f.workers * rule.amount * mod * getFacilityOutputMultiplier(f.level);
   }
 
   // Forge pass: each 1 iron consumes 1 wood; cannot consume more wood than stock + daily wood income
@@ -228,7 +236,10 @@ export function computeDailyEconomyBreakdown(
   if (forge && forge.workers > 0) {
     const ironMod = worldModifiers ? worldModifiers.iron ?? 1 : 1;
     const desiredIron =
-      forge.workers * GAME_BALANCE.productionPerWorkerPerDay.forge.amount * ironMod;
+      forge.workers *
+      GAME_BALANCE.productionPerWorkerPerDay.forge.amount *
+      ironMod *
+      getFacilityOutputMultiplier(forge.level);
     const maxSmeltable = Math.max(0, availableWoodStock + gross.wood);
     const actualIron = Math.min(desiredIron, maxSmeltable);
     gross.iron += actualIron;
@@ -253,12 +264,24 @@ export function computeDailyEconomyBreakdown(
     armyGoldUpkeepPerDay += count * upkeep.gold;
   });
 
+  // Soldiers left behind in conquered castles still eat and get paid
+  const garrisonSoldiers = occupiedKingdoms.reduce(
+    (sum, k) => sum + (k.occupied ? Math.max(0, k.garrisonAssigned ?? 0) : 0),
+    0
+  );
+  const garrisonFoodUpkeepPerDay =
+    garrisonSoldiers * GAME_BALANCE.campaign.garrisonUpkeepPerSoldier.food;
+  const garrisonGoldUpkeepPerDay =
+    garrisonSoldiers * GAME_BALANCE.campaign.garrisonUpkeepPerSoldier.gold;
+
   const netPerDay: Resources = {
-    food: Number((gross.food - workerFoodUpkeepPerDay - armyFoodUpkeepPerDay).toFixed(2)),
+    food: Number(
+      (gross.food - workerFoodUpkeepPerDay - armyFoodUpkeepPerDay - garrisonFoodUpkeepPerDay).toFixed(2)
+    ),
     stone: Number(gross.stone.toFixed(2)),
     wood: Number((gross.wood - woodConsumedByForgePerDay).toFixed(2)),
     iron: Number(gross.iron.toFixed(2)),
-    gold: Number((gross.gold - armyGoldUpkeepPerDay).toFixed(2)),
+    gold: Number((gross.gold - armyGoldUpkeepPerDay - garrisonGoldUpkeepPerDay).toFixed(2)),
   };
 
   return {
@@ -266,6 +289,8 @@ export function computeDailyEconomyBreakdown(
     workerFoodUpkeepPerDay,
     armyFoodUpkeepPerDay,
     armyGoldUpkeepPerDay,
+    garrisonFoodUpkeepPerDay,
+    garrisonGoldUpkeepPerDay,
     woodConsumedByForgePerDay,
     netPerDay,
     totalAssignedWorkers,
@@ -307,6 +332,8 @@ export interface EconomyTickResult {
   shortageActive: boolean;
   desertionWarning: boolean;
   desertedSoldiers: Partial<Record<SoldierType, number>>;
+  /** Fraction of the next desertion already accumulated; feed it back into the next tick. */
+  desertionProgress: number;
 }
 
 /**
@@ -323,6 +350,9 @@ export function stepEconomyAndMorale(
     includeProduction?: boolean;
     totalWorkers?: number;
     worldModifiers?: WorldProductionModifiers;
+    desertionProgress?: number;
+    /** Occupied castles whose garrisons must be fed. Their tribute is NOT credited here (it arrives once per day). */
+    occupiedKingdoms?: Kingdom[];
   }
 ): EconomyTickResult {
   const includeProduction = options?.includeProduction ?? true;
@@ -333,15 +363,19 @@ export function stepEconomyAndMorale(
     soldierCounts,
     resources.wood,
     totalPopulation,
-    [],
+    options?.occupiedKingdoms ?? [],
     options?.worldModifiers
   );
 
   const deltaPerDay: Resources = includeProduction
     ? breakdown.netPerDay
     : {
-        food: -(breakdown.workerFoodUpkeepPerDay + breakdown.armyFoodUpkeepPerDay),
-        gold: -breakdown.armyGoldUpkeepPerDay,
+        food: -(
+          breakdown.workerFoodUpkeepPerDay +
+          breakdown.armyFoodUpkeepPerDay +
+          breakdown.garrisonFoodUpkeepPerDay
+        ),
+        gold: -(breakdown.armyGoldUpkeepPerDay + breakdown.garrisonGoldUpkeepPerDay),
         stone: 0,
         wood: 0,
         iron: 0,
@@ -381,19 +415,35 @@ export function stepEconomyAndMorale(
     nextMorale < GAME_BALANCE.moraleWarningThreshold &&
     nextMorale >= GAME_BALANCE.moraleDesertionThreshold;
 
+  // Desertion: while morale stays under the threshold, soldiers leave at a fixed rate per game day.
+  // The game advances in tiny steps (a fraction of a day each), so the elapsed time is accumulated
+  // across ticks and the caller stores `desertionProgress` between them.
   const desertedSoldiers: Partial<Record<SoldierType, number>> = {};
+  let desertionProgress = options?.desertionProgress ?? 0;
   if (nextMorale < GAME_BALANCE.moraleDesertionThreshold) {
-    // 1 soldier deserts per day when morale stays under 40
-    const desertChance = dayFraction * 1.0;
-    if (desertChance >= 1 || (soldierCounts.spearman + soldierCounts.archer + soldierCounts.cavalry > 0 && nextMorale < 39.5 && dayFraction >= 0.5)) {
+    desertionProgress += dayFraction * GAME_BALANCE.desertionSoldiersPerDay;
+    const leaving = Math.floor(desertionProgress);
+    if (leaving > 0) {
+      desertionProgress -= leaving;
       const order: SoldierType[] = ['cavalry', 'archer', 'spearman', 'engineer'];
-      for (const sType of order) {
-        if ((soldierCounts[sType] ?? 0) > 0) {
-          desertedSoldiers[sType] = 1;
+      const remaining: Record<SoldierType, number> = {
+        spearman: soldierCounts.spearman ?? 0,
+        archer: soldierCounts.archer ?? 0,
+        cavalry: soldierCounts.cavalry ?? 0,
+        engineer: soldierCounts.engineer ?? 0,
+      };
+      for (let n = 0; n < leaving; n++) {
+        const sType = order.find((t) => remaining[t] > 0);
+        if (!sType) {
+          desertionProgress = 0; // nobody left to desert
           break;
         }
+        remaining[sType] -= 1;
+        desertedSoldiers[sType] = (desertedSoldiers[sType] ?? 0) + 1;
       }
     }
+  } else {
+    desertionProgress = 0;
   }
 
   return {
@@ -402,6 +452,7 @@ export function stepEconomyAndMorale(
     shortageActive,
     desertionWarning,
     desertedSoldiers,
+    desertionProgress,
   };
 }
 
@@ -418,8 +469,11 @@ export function getResourceAlerts(
   breakdown: EconomyBreakdown
 ): Record<ResourceKey, ResourceAlertInfo> {
   const dailyConsumptionMap: Record<ResourceKey, number> = {
-    food: breakdown.workerFoodUpkeepPerDay + breakdown.armyFoodUpkeepPerDay,
-    gold: breakdown.armyGoldUpkeepPerDay,
+    food:
+      breakdown.workerFoodUpkeepPerDay +
+      breakdown.armyFoodUpkeepPerDay +
+      breakdown.garrisonFoodUpkeepPerDay,
+    gold: breakdown.armyGoldUpkeepPerDay + breakdown.garrisonGoldUpkeepPerDay,
     wood: breakdown.woodConsumedByForgePerDay,
     stone: 0,
     iron: 0,
@@ -488,15 +542,21 @@ export function getResourceFlowDetails(
   const multSuffix =
     Math.abs(worldMult - 1) >= 0.01 ? ` · ثروة الأرض ×${worldMult}` : '';
 
+  // Workers weighted by their facility's upgrade level, so the lines add up to the real output
+  const getEffectiveWorkers = (type: EconomicBuildingType) =>
+    facilities
+      .filter((f) => f.type === type && f.built && f.hp > 0)
+      .reduce((sum, f) => sum + f.workers * getFacilityOutputMultiplier(f.level), 0);
+
   const facilityIncomeForKey =
     key === 'food'
-      ? getWorkers('farm') * GAME_BALANCE.productionPerWorkerPerDay.farm.amount * worldMult
+      ? getEffectiveWorkers('farm') * GAME_BALANCE.productionPerWorkerPerDay.farm.amount * worldMult
       : key === 'gold'
-      ? getWorkers('market') * GAME_BALANCE.productionPerWorkerPerDay.market.amount * worldMult
+      ? getEffectiveWorkers('market') * GAME_BALANCE.productionPerWorkerPerDay.market.amount * worldMult
       : key === 'wood'
-      ? getWorkers('lumber') * GAME_BALANCE.productionPerWorkerPerDay.lumber.amount * worldMult
+      ? getEffectiveWorkers('lumber') * GAME_BALANCE.productionPerWorkerPerDay.lumber.amount * worldMult
       : key === 'stone'
-      ? getWorkers('quarry') * GAME_BALANCE.productionPerWorkerPerDay.quarry.amount * worldMult
+      ? getEffectiveWorkers('quarry') * GAME_BALANCE.productionPerWorkerPerDay.quarry.amount * worldMult
       : (() => {
           const tributeIron = occupiedKingdoms
             .filter((k) => k.occupied && k.specialtyKey === 'iron')
@@ -526,6 +586,12 @@ export function getResourceFlowDetails(
         });
       }
     }
+    if (breakdown.garrisonFoodUpkeepPerDay > 0) {
+      consumptionLines.push({
+        label: 'إعاشة حاميات القلاع المحتلة',
+        amount: Number(breakdown.garrisonFoodUpkeepPerDay.toFixed(1)),
+      });
+    }
   } else if (key === 'gold') {
     const w = getWorkers('market');
     if (facilityIncomeForKey > 0) {
@@ -543,6 +609,12 @@ export function getResourceFlowDetails(
           amount: amt,
         });
       }
+    }
+    if (breakdown.garrisonGoldUpkeepPerDay > 0) {
+      consumptionLines.push({
+        label: 'رواتب حاميات القلاع المحتلة',
+        amount: Number(breakdown.garrisonGoldUpkeepPerDay.toFixed(1)),
+      });
     }
   } else if (key === 'wood') {
     const w = getWorkers('lumber');
