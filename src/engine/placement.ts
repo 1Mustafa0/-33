@@ -96,6 +96,21 @@ export function checkFreePlacement(
 }
 
 /** Terrain check for a whole footprint, using the same rules as single-tile building. */
+const TERRAIN_LABEL_AR: Record<string, string> = {
+  sand: 'الرمال',
+  rock: 'الصخور',
+  mount: 'الجبال',
+  forest: 'الغابات',
+  fertile: 'الأرض الخصبة',
+  courtyard: 'ساحة القلعة',
+};
+
+/**
+ * Terrain check for a whole footprint. Buildings tied to a resource ground
+ * (quarry on rock or mountain, lumber on forest, farm on fertile land, market
+ * on sand) only stand on that ground. Buildings that list the castle courtyard
+ * keep the general rule: any open land, with water, roads and high peaks refused.
+ */
 export function footprintTerrainCheck(
   lookup: ReadonlyMap<string, IsoTerrainCell>,
   id: string,
@@ -103,9 +118,20 @@ export function footprintTerrainCheck(
 ): { valid: boolean; reason: string } {
   const bp = STAGE1_BLUEPRINTS[id];
   if (!bp) return { valid: false, reason: 'مبنى غير معروف' };
+  const requiredGround =
+    bp.allowedTerrain && !bp.allowedTerrain.includes('courtyard') ? bp.allowedTerrain : null;
   for (let x = origin.minGx; x < origin.minGx + bp.w; x++) {
     for (let y = origin.minGy; y < origin.minGy + bp.h; y++) {
-      const v = validateTilePlacement(lookup.get(`${x},${y}`));
+      const cell = lookup.get(`${x},${y}`);
+      if (requiredGround) {
+        if (!cell) return { valid: false, reason: 'خارج حدود الخريطة' };
+        if (!requiredGround.includes(cell.kind as never)) {
+          const names = requiredGround.map((k) => TERRAIN_LABEL_AR[k] ?? k).join(' أو ');
+          return { valid: false, reason: `${bp.labelAr} يُبنى فقط على ${names}.` };
+        }
+        continue;
+      }
+      const v = validateTilePlacement(cell);
       if (!v.valid) return v;
     }
   }

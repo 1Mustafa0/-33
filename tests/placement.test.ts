@@ -74,6 +74,25 @@ console.log('PLACEMENT_LEGACY_PASS');
   const w = STAGE1_BLUEPRINTS.farm_1.w;
   const h = STAGE1_BLUEPRINTS.farm_1.h;
   assert.equal(footprintTerrainCheck(lookup as any, 'farm_1', { minGx: 4, minGy: 4 }).valid, false, 'water inside footprint');
-  assert.equal(footprintTerrainCheck(lookup as any, 'farm_1', { minGx: 10, minGy: 10 }).valid, true, `open sand ${w}x${h}`);
+  assert.equal(footprintTerrainCheck(lookup as any, 'farm_1', { minGx: 10, minGy: 10 }).valid, false, `farm refuses sand ${w}x${h}`);
+  assert.equal(footprintTerrainCheck(lookup as any, 'barracks_1', { minGx: 10, minGy: 10 }).valid, true, 'barracks on open sand');
 }
 console.log('PLACEMENT_TERRAIN_PASS');
+
+// Resource buildings stand on their own ground
+{
+  const { footprintTerrainCheck } = await import('../src/engine/placement');
+  const grid = (kind: string) => {
+    const m = new Map<string, any>();
+    for (let x = 0; x < 48; x++) for (let y = 0; y < 48; y++) m.set(`${x},${y}`, { gx: x, gy: y, kind });
+    return m;
+  };
+  const o = { minGx: 10, minGy: 10 };
+  assert.equal(footprintTerrainCheck(grid('mount') as any, 'quarry_1', o).valid, true, 'quarry on mountains');
+  assert.equal(footprintTerrainCheck(grid('rock') as any, 'quarry_1', o).valid, true, 'quarry on rock');
+  assert.equal(footprintTerrainCheck(grid('forest') as any, 'quarry_1', o).valid, false, 'quarry refuses forest');
+  assert.equal(footprintTerrainCheck(grid('forest') as any, 'lumber_1', o).valid, true, 'lumber in forest');
+  assert.equal(footprintTerrainCheck(grid('sand') as any, 'lumber_1', o).valid, false, 'lumber refuses sand');
+  assert.equal(footprintTerrainCheck(grid('fertile') as any, 'farm_1', o).valid, true, 'farm on fertile land');
+}
+console.log('PLACEMENT_RESOURCE_GROUND_PASS');

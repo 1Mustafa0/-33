@@ -69,7 +69,7 @@ export interface BuildingBlueprint {
   anchorGx: number;
   anchorGy: number;
   /** Required underlying terrain kinds for placement */
-  allowedTerrain?: Array<'courtyard' | 'sand' | 'rock' | 'forest' | 'fertile'>;
+  allowedTerrain?: Array<'courtyard' | 'sand' | 'rock' | 'mount' | 'forest' | 'fertile'>;
 }
 
 function makeBlueprint(
@@ -480,7 +480,7 @@ export const STAGE1_BLUEPRINTS: Record<string, BuildingBlueprint> = {
     w: 3,
     h: 3,
     heightPx: CASTLE_ENGINEERING.elevationsPx.workshopRoofPeak + 8,
-    allowedTerrain: ['rock'],
+    allowedTerrain: ['rock', 'mount'],
   }),
   lumber_1: makeBlueprint({
     id: 'lumber_1',
