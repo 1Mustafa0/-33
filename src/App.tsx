@@ -74,6 +74,7 @@ import {
   orderCivilianEvacuation,
   recruitSoldier,
   setRallyPoint,
+  autoStaffNewFacility,
   spendResources,
   stanceFromRelation,
   stepGameSimulation,
@@ -228,7 +229,7 @@ export default function App() {
       customSeed && customSeed > 0
         ? customSeed
         : ((Math.random() * 1e9) | 0) + 1;
-    const fresh = createInitialGameState(difficulty, seed);
+    const fresh = createInitialGameState(difficulty, seed, 'frontier');
     fresh.phase = 'PLAYING';
     stateRef.current = fresh;
     setResourceFilter(null);
@@ -242,7 +243,7 @@ export default function App() {
       customSeed && customSeed > 0
         ? customSeed
         : ((Math.random() * 1e9) | 0) + 1;
-    const fresh = createInitialGameState(stateRef.current.difficulty, seed);
+    const fresh = createInitialGameState(stateRef.current.difficulty, seed, 'frontier');
     fresh.phase = 'PLAYING';
     if (keepWorldView) {
       fresh.activeView = prevView;
@@ -286,6 +287,7 @@ export default function App() {
       target.level = 1;
       target.maxHp = hasMasonry ? Math.round(target.maxHp * 1.25) : target.maxHp;
       target.hp = target.maxHp;
+      autoStaffNewFacility(s, target.id);
       addChronicle(s, 'economy', `تم تشييد ${target.name} بنجاح.`);
     } else {
       target.level += 1;

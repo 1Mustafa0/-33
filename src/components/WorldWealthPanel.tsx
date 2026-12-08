@@ -102,6 +102,45 @@ export const WorldWealthPanel: React.FC<WorldWealthPanelProps> = ({
 
       {/* Scrollable Body */}
       <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-3">
+        {/* Finite local deposits */}
+        {state.reserves && (
+          <div className="p-2.5 rounded-lg bg-[#14110E] border border-[#D4A359]/25 flex flex-col gap-1.5 text-right">
+            <div className="text-xs font-bold text-[#F3D28C]">احتياطي الموارد المحلي</div>
+            {(
+              [
+                ['stone', 'حجر المحجر', '#9CA3AF'],
+                ['iron', 'عروق الحديد', '#94A3B8'],
+                ['wood', 'الغابات (تتجدد)', '#4ADE80'],
+              ] as const
+            ).map(([key, label, color]) => {
+              const max = state.reserves!.max[key];
+              if (max <= 0) {
+                return (
+                  <div key={key} className="flex justify-between text-[11px] text-[#9A8F7C]">
+                    <span>{label}</span>
+                    <span>لا يوجد في أرضك — استورد أو افتح مملكة غنية</span>
+                  </div>
+                );
+              }
+              const pct = Math.max(0, Math.min(100, (state.reserves![key] / max) * 100));
+              return (
+                <div key={key}>
+                  <div className="flex justify-between text-[11px] text-[#D8CEBE]">
+                    <span>{label}</span>
+                    <span className="font-num">{Math.round(pct)}%</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-black/50 overflow-hidden">
+                    <div
+                      className="h-full"
+                      style={{ width: `${pct}%`, background: pct < 20 ? '#EF4444' : pct < 35 ? '#F59E0B' : color }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {/* Castle Luck & Wealth Summary Card */}
         <div className="p-2.5 rounded-lg bg-[#14110E] border border-[#D4A359]/25 flex flex-col gap-1.5 text-right">
           <div className="flex items-center justify-between gap-2">

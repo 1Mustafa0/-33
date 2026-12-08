@@ -10,6 +10,8 @@ import type {
 export const WORLD_COLS = 64;
 export const WORLD_ROWS = 48;
 export const CASTLE_INFLUENCE_RADIUS = 9;
+/** Player's home + up to 10 rival kingdoms. */
+export const MAX_WORLD_CASTLES = 11;
 
 export interface WorldResourceSpec {
   id: WorldResourceId;
@@ -200,7 +202,7 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-function createValueNoise(rand: () => number): (x: number, y: number) => number {
+function createValueNoise(rand: () => number, scale = 1): (x: number, y: number) => number {
   const G = Array.from({ length: 4096 }, rand);
   const v = (x: number, y: number) => G[(x & 63) + (y & 63) * 64];
   const f = (t: number) => t * t * (3 - 2 * t);
@@ -212,9 +214,9 @@ function createValueNoise(rand: () => number): (x: number, y: number) => number 
     return (v(i, j) * (1 - a) + v(i + 1, j) * a) * (1 - b) + (v(i, j + 1) * (1 - a) + v(i + 1, j + 1) * a) * b;
   };
   return (x: number, y: number) =>
-    sample(x / 13, y / 13) * 0.62 +
-    sample(x / 6 + 20, y / 6 + 9) * 0.27 +
-    sample(x / 3 + 7, y / 3 + 31) * 0.11;
+    sample(x / (13 * scale), y / (13 * scale)) * 0.62 +
+    sample(x / (6 * scale) + 20, y / (6 * scale) + 9) * 0.27 +
+    sample(x / (3 * scale) + 7, y / (3 * scale) + 31) * 0.11;
 }
 
 export function computeWorldProductionModifiers(
@@ -239,9 +241,10 @@ export function computeWorldProductionModifiers(
     food: Number(
       (hasFoodSource ? 1 + Math.min(0.6, wheat * 0.08 + fish * 0.07 + salt * 0.05) : 0).toFixed(2)
     ),
-    wood: Number((hasWoodSource ? 1 + Math.min(0.6, wood * 0.07) : 0).toFixed(2)),
+    // Far-off scavenged timber/stone keeps the keep alive; real wealth needs local deposits.
+    wood: Number((hasWoodSource ? 1 + Math.min(0.6, wood * 0.07) : 0.25).toFixed(2)),
     stone: Number(
-      (hasStoneSource ? 1 + Math.min(0.6, stone * 0.09 + clay * 0.06) : 0).toFixed(2)
+      (hasStoneSource ? 1 + Math.min(0.6, stone * 0.09 + clay * 0.06) : 0.25).toFixed(2)
     ),
     iron: Number((hasIronSource ? 1 + Math.min(0.65, iron * 0.16) : 0).toFixed(2)),
     gold: Number((1 + Math.min(0.75, gold * 0.22 + salt * 0.08)).toFixed(2)),
@@ -253,7 +256,13 @@ export function generateWorld(seed: number): GeneratedWorld | null {
   const r = mulberry32(seed);
   const nh = createValueNoise(r);
   const nm = createValueNoise(r);
+  const nr = createValueNoise(r, 1.5); // ridge lines -> long mountain chains
+  const nRange = createValueNoise(r, 2.2); // where mountain ranges are allowed
   const T: WorldTile[] = [];
+  const smooth = (a: number, b: number, v: number) => {
+    const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
 
   const at = (x: number, y: number): WorldTile | null =>
     x >= 0 && y >= 0 && x < WORLD_COLS && y < WORLD_ROWS ? T[y * WORLD_COLS + x] : null;
@@ -273,10 +282,15 @@ export function generateWorld(seed: number): GeneratedWorld | null {
   for (let y = 0; y < WORLD_ROWS; y++) {
     for (let x = 0; x < WORLD_COLS; x++) {
       const east = x / WORLD_COLS;
+      // Mountain chains: thin ridge crests (|2n-1| near 0) inside broad range zones, with soft foothills
+      const ridge = 1 - Math.abs(2 * nr(x + 17, y + 53) - 1);
+      const rangeMask = smooth(0.46, 0.7, nRange(x + 90, y + 90)) * (1 - east * 0.55);
+      const chain = Math.pow(ridge, 7) * rangeMask;
+      const foothill = Math.pow(ridge, 2.6) * rangeMask * 0.14;
       T.push({
         x,
         y,
-        h: nh(x, y) + (1 - east) * 0.16 - Math.max(0, east - 0.72) * 1.35,
+        h: nh(x, y) * 0.78 + chain * 0.75 + foothill + (1 - east) * 0.12 - Math.max(0, east - 0.72) * 1.35,
         m: 0,
         land: true,
         shore: false,
@@ -291,8 +305,8 @@ export function generateWorld(seed: number): GeneratedWorld | null {
   const hs = T.map((t) => t.h).sort((a, b) => a - b);
   const q = (p: number) => hs[Math.floor(p * (hs.length - 1))];
   const sea = q(0.17);
-  const hill = q(0.76);
-  const mount = q(0.89);
+  const hill = q(0.78);
+  const mount = q(0.925);
 
   for (const t of T) t.land = t.h > sea;
   for (const t of T) t.shore = near(t).some((n) => n.land !== t.land);
@@ -325,8 +339,8 @@ export function generateWorld(seed: number): GeneratedWorld | null {
 
   const usedSources: WorldTile[] = [];
   for (const s of sources) {
-    if (usedSources.length >= 4) break;
-    if (usedSources.some((u) => Math.hypot(u.x - s.x, u.y - s.y) < 13)) continue;
+    if (usedSources.length >= 6) break;
+    if (usedSources.some((u) => Math.hypot(u.x - s.x, u.y - s.y) < 10)) continue;
     usedSources.push(s);
     for (let c: WorldTile | undefined = s; c && c.land; c = c.down) {
       c.river = true;
@@ -383,7 +397,7 @@ export function generateWorld(seed: number): GeneratedWorld | null {
     }
   });
 
-  // 5. Kingdom spots & survival guarantee (water + wheat/fish + wood + stone)
+  // 5. Kingdom spots. Only water + food are guaranteed: timber, stone, iron must be found, traded or conquered.
   const around = (c: WorldTile, radius: number) =>
     T.filter((t) => Math.hypot(t.x - c.x, t.y - c.y) <= radius);
 
@@ -416,7 +430,7 @@ export function generateWorld(seed: number): GeneratedWorld | null {
 
   const viable: WorldCastleSpot[] = spots
     .map((t) => ({ t, s: scoreSpot(t) }))
-    .filter(({ s }) => s.water && Boolean(s.k.wheat || s.k.fish) && Boolean(s.k.wood) && Boolean(s.k.stone));
+    .filter(({ s }) => s.water && Boolean(s.k.wheat || s.k.fish));
 
   if (viable.length < 5) return null;
 
@@ -445,14 +459,21 @@ export function generateWorld(seed: number): GeneratedWorld | null {
     .sort((a, b) => a[0] - b[0])
     .map((a) => a[1]);
 
+  // Core rivals first (wide spacing), then fill the realm with extra kingdoms (tighter spacing)
   for (const c of shuffledSpots) {
     if (castles.length >= 5) break;
     if (castles.every((o) => Math.hypot(o.t.x - c.x, o.t.y - c.y) >= 11)) {
       castles.push({ t: c, s: scoreSpot(c) });
     }
   }
-
   if (castles.length < 5) return null;
+
+  for (const c of shuffledSpots) {
+    if (castles.length >= MAX_WORLD_CASTLES) break;
+    if (castles.every((o) => Math.hypot(o.t.x - c.x, o.t.y - c.y) >= 8.5)) {
+      castles.push({ t: c, s: scoreSpot(c) });
+    }
+  }
 
   const better = homePool.filter((v) => v.s.total < home.s.total).length / homePool.length;
   const modifiers = computeWorldProductionModifiers(home.s.k);
@@ -526,7 +547,7 @@ export function assignWorldCastlesToKingdoms(
   world: GeneratedWorld,
   kingdoms: Kingdom[]
 ): Kingdom[] {
-  const rivals = world.castles.slice(1, 5);
+  const rivals = world.castles.slice(1);
   if (rivals.length < 4) return kingdoms;
 
   const remaining = [...rivals];
@@ -543,7 +564,7 @@ export function assignWorldCastlesToKingdoms(
     return remaining.splice(bestIdx, 1)[0];
   };
 
-  // Pick Coral Port as easternmost / coastal (highest x + fish), Iron Valley (iron + stone), Green Plains (wheat + wood)
+  // Core four rulers pick the castle that matches their terrain (coast, iron hills, farmland, wasteland)
   const spotByKingdomId: Record<string, WorldCastleSpot> = {};
   spotByKingdomId['coral_port'] = takeBest(
     (c) => c.t.x * 0.4 + (c.s.k.fish ?? 0) * 6 + (c.s.k.salt ?? 0) * 3
@@ -554,23 +575,37 @@ export function assignWorldCastlesToKingdoms(
   spotByKingdomId['green_plains'] = takeBest(
     (c) => (c.s.k.wheat ?? 0) * 6 + (c.s.k.wood ?? 0) * 4 + (c.s.k.horse ?? 0) * 4
   );
-  spotByKingdomId['ash_citadel'] = remaining[0];
+  spotByKingdomId['ash_citadel'] = takeBest(() => 0);
+
+  // Extra kingdoms: match each one's specialty to the richest remaining castle
+  const specialtyWeight: Record<string, (c: WorldCastleSpot) => number> = {
+    gold: (c) => (c.s.k.gold ?? 0) * 6 + (c.s.k.salt ?? 0) * 3 + (c.s.k.horse ?? 0),
+    stone: (c) => (c.s.k.stone ?? 0) * 5 + (c.s.k.clay ?? 0) * 2,
+    food: (c) => (c.s.k.wheat ?? 0) * 5 + (c.s.k.fish ?? 0) * 4,
+    iron: (c) => (c.s.k.iron ?? 0) * 8,
+    wood: (c) => (c.s.k.wood ?? 0) * 5,
+  };
+  for (const k of kingdoms) {
+    if (spotByKingdomId[k.id] || remaining.length === 0) continue;
+    spotByKingdomId[k.id] = takeBest(specialtyWeight[k.specialtyKey] ?? (() => 0));
+  }
 
   const padX = 56;
   const padY = 48;
   const innerW = 1000 - padX * 2;
   const innerH = 680 - padY * 2;
 
-  return kingdoms.map((k) => {
-    const spot = spotByKingdomId[k.id];
-    if (!spot) return k;
-    return {
-      ...k,
-      worldCol: spot.t.x,
-      worldRow: spot.t.y,
-      worldNearby: { ...spot.s.k },
-      mapX: Math.round(padX + ((spot.t.x + 0.5) / WORLD_COLS) * innerW),
-      mapY: Math.round(padY + ((spot.t.y + 0.5) / WORLD_ROWS) * innerH),
-    };
-  });
+  return kingdoms
+    .filter((k) => Boolean(spotByKingdomId[k.id]))
+    .map((k) => {
+      const spot = spotByKingdomId[k.id];
+      return {
+        ...k,
+        worldCol: spot.t.x,
+        worldRow: spot.t.y,
+        worldNearby: { ...spot.s.k },
+        mapX: Math.round(padX + ((spot.t.x + 0.5) / WORLD_COLS) * innerW),
+        mapY: Math.round(padY + ((spot.t.y + 0.5) / WORLD_ROWS) * innerH),
+      };
+    });
 }

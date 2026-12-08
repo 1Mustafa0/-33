@@ -507,6 +507,8 @@ export interface GameState {
   unlockedTechs: MilitaryTechId[];
   /** Researchable technology tree progress. */
   research?: { done: string[]; active: { id: string; remainingSec: number; totalSec: number } | null };
+  /** Finite local deposits (stone/iron) and slowly regrowing forests. */
+  reserves?: import('../engine/reserves').ReserveState;
   /** Soldier assembly point (iso grid coordinates). */
   rallyPoint?: { gx: number; gy: number };
   kingdoms: Kingdom[];

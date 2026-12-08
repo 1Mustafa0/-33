@@ -2,6 +2,7 @@ import { GAME_BALANCE } from '../config/balance';
 import type {
   BuildingType,
   CastleStructure,
+  DiplomaticStance,
   Kingdom,
   MilitaryTechId,
   ResourceKey,
@@ -546,7 +547,109 @@ export function createInitialStructures(): CastleStructure[] {
   ];
 }
 
+/** Deterministic painted-crest portrait for procedurally defined rulers (no image asset needed). */
+function makeRulerPortrait(initial: string, color: string): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}"/><stop offset="1" stop-color="#1b1410"/></linearGradient></defs><rect width="120" height="120" fill="url(#g)"/><circle cx="60" cy="46" r="20" fill="#d9b48a"/><path d="M18 120c4-30 22-42 42-42s38 12 42 42z" fill="#2b2118"/><path d="M38 38l22-22 22 22-6 4-16-14-16 14z" fill="#e0b64a"/><text x="60" y="108" text-anchor="middle" font-size="22" font-family="serif" fill="#f3d28c">${initial}</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+interface ExtraKingdomSeed {
+  id: string;
+  name: string;
+  rulerName: string;
+  rulerTitle: string;
+  personality: string;
+  specialty: string;
+  scarcity: string;
+  specialtyKey: ResourceKey;
+  scarcityKey: ResourceKey;
+  color: string;
+  militaryPower: number;
+  relation: number;
+  stance: DiplomaticStance;
+  tech: MilitaryTechId;
+  raidTimer: number;
+  greeting: string;
+}
+
+const EXTRA_KINGDOM_SEEDS: ExtraKingdomSeed[] = [
+  { id: 'sand_oasis', name: 'واحة الرمال الذهبية', rulerName: 'الشيخ منصور القوافلي', rulerTitle: 'سيد القوافل',
+    personality: 'تاجر ماهر لا يحب الحروب لأنها تقطع الطرق. يبيع لمن يدفع ويحترم من يحمي قوافله.',
+    specialty: 'الذهب والتوابل', scarcity: 'الأخشاب', specialtyKey: 'gold', scarcityKey: 'wood', color: '#D9A441',
+    militaryPower: 50, relation: 20, stance: 'neutral', tech: 'cavalry_shock', raidTimer: 260,
+    greeting: 'قوافلنا تعبر الرمال بأمان، فهل طرقك آمنة لنتاجر؟' },
+  { id: 'frost_keep', name: 'حصن الصقيع', rulerName: 'الملكة إيلاف الثلجية', rulerTitle: 'حارسة الممرات الجبلية',
+    personality: 'ملكة باردة الطباع تقدّر الصبر والوعود. تحتقر المتقلبين وتكافئ من يثبت.',
+    specialty: 'الأحجار والجرانيت', scarcity: 'الغذاء', specialtyKey: 'stone', scarcityKey: 'food', color: '#7FA8C9',
+    militaryPower: 68, relation: -8, stance: 'neutral', tech: 'reinforced_masonry', raidTimer: 240,
+    greeting: 'الثلج لا ينسى من عبروا ممراتنا بسلام أو بسيف.' },
+  { id: 'river_lords', name: 'إمارة النهرين', rulerName: 'الأمير بسّام النهري', rulerTitle: 'راعي الحقول والجسور',
+    personality: 'أمير مسالم كريم يحب الاتفاقات الزراعية، لكنه ينتقم بشدة لمن يخون عهده.',
+    specialty: 'الغذاء والأسماك', scarcity: 'الحديد', specialtyKey: 'food', scarcityKey: 'iron', color: '#4C9F8E',
+    militaryPower: 46, relation: 38, stance: 'peace', tech: 'steel_arrows', raidTimer: 300,
+    greeting: 'بين نهرينا خيرٌ يكفي الجميع، فتعالَ نتقاسمه.' },
+  { id: 'storm_crags', name: 'قلعة العواصف', rulerName: 'القائد رعد الجبلي', rulerTitle: 'سيّد الصخور',
+    personality: 'محارب متعطش للغنائم يهاجم الضعفاء ويحترم القوة وحدها.',
+    specialty: 'الحديد والفولاذ', scarcity: 'الذهب', specialtyKey: 'iron', scarcityKey: 'gold', color: '#8E4A3A',
+    militaryPower: 86, relation: -36, stance: 'hostile', tech: 'heavy_counterweight', raidTimer: 190,
+    greeting: 'صخورنا تعرف طعم الدم. أرِني ما عندك قبل أن آتي لآخذه.' },
+  { id: 'cedar_hold', name: 'معقل الأرز', rulerName: 'الشيخ حمدان الحطّاب', rulerTitle: 'حارس الغابات',
+    personality: 'شيخ عنيد يحمي غاباته ويقايض الأخشاب بالحجارة والحديد.',
+    specialty: 'الأخشاب والفحم', scarcity: 'الحجارة', specialtyKey: 'wood', scarcityKey: 'stone', color: '#3F7A45',
+    militaryPower: 55, relation: 22, stance: 'neutral', tech: 'steel_arrows', raidTimer: 280,
+    greeting: 'غاباتنا واسعة وأخشابنا كثيرة، لكن الحجر عندنا ثمين.' },
+  { id: 'salt_marches', name: 'ثغور الملح', rulerName: 'القائدة نورة الحدودية', rulerTitle: 'حامية الثغور',
+    personality: 'قائدة حدودية مرتابة تعتبر كل غريب تهديداً حتى يثبت العكس.',
+    specialty: 'الملح والذهب', scarcity: 'الأخشاب', specialtyKey: 'gold', scarcityKey: 'wood', color: '#C7B6A0',
+    militaryPower: 64, relation: -22, stance: 'hostile', tech: 'cavalry_shock', raidTimer: 230,
+    greeting: 'حدودنا مغلقة إلا لمن يحمل هدية أو سيفاً.' },
+  { id: 'dawn_sultanate', name: 'سلطنة الفجر', rulerName: 'السلطان ياقوت الأول', rulerTitle: 'عاهل المشرق',
+    personality: 'سلطان طموح يحب التحالفات الكبرى ويبحث عن شركاء أقوياء لمواجهة الشمال.',
+    specialty: 'الذهب والحديد', scarcity: 'الغذاء', specialtyKey: 'gold', scarcityKey: 'food', color: '#E07A3C',
+    militaryPower: 76, relation: 6, stance: 'neutral', tech: 'heavy_counterweight', raidTimer: 250,
+    greeting: 'الفجر يشرق على من يقف معنا. أي الجانبين تختار؟' },
+  { id: 'hermit_abbey', name: 'دير الحكماء', rulerName: 'الراهب أنس الحكيم', rulerTitle: 'كبير الحكماء',
+    personality: 'راهب مسالم يقدّر العلم والتبادل الفكري ويكره العنف.',
+    specialty: 'الغذاء والمعرفة', scarcity: 'الذهب', specialtyKey: 'food', scarcityKey: 'gold', color: '#9A8BC4',
+    militaryPower: 36, relation: 44, stance: 'peace', tech: 'reinforced_masonry', raidTimer: 330,
+    greeting: 'سلامٌ عليك. من طلب العلم وجد عندنا بابه مفتوحاً.' },
+];
+
+export function createExtraKingdoms(): Kingdom[] {
+  return EXTRA_KINGDOM_SEEDS.map((e, i) => {
+    const tech = MILITARY_TECHS[e.tech];
+    return {
+      id: e.id,
+      name: e.name,
+      rulerName: e.rulerName,
+      rulerTitle: e.rulerTitle,
+      portraitUrl: makeRulerPortrait(e.rulerName.split(' ')[1]?.[0] ?? e.rulerName[0], e.color),
+      personality: e.personality,
+      specialty: e.specialty,
+      scarcity: e.scarcity,
+      specialtyKey: e.specialtyKey,
+      scarcityKey: e.scarcityKey,
+      color: e.color,
+      mapX: 100 + i * 100,
+      mapY: 100 + i * 60,
+      militaryPower: e.militaryPower,
+      relation: e.relation,
+      stance: e.stance,
+      treaties: { peace: e.stance === 'peace', trade: false, alliance: false, techShared: false },
+      techBonusId: e.tech,
+      techBonusName: tech.name,
+      techBonusDesc: tech.desc,
+      raidTimer: e.raidTimer,
+      chatHistory: [{ id: `init_${e.id}`, sender: 'ruler', text: e.greeting, timestampDay: 1 }],
+    };
+  });
+}
+
 export function createInitialKingdoms(): Kingdom[] {
+  return [...createCoreKingdoms(), ...createExtraKingdoms()];
+}
+
+function createCoreKingdoms(): Kingdom[] {
   return [
     {
       id: 'iron_valley',

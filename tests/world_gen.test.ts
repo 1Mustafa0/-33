@@ -50,15 +50,14 @@ for (let i = 0; i < 300; i++) {
     assert.equal(cur.land, false, `Seed ${seed}: river from (${t.x},${t.y}) must reach sea/lake`);
   }
 
-  assert.equal(world.castles.length, 5, `Seed ${seed} must produce 5 kingdom spots`);
+  assert.ok(world.castles.length >= 8, `Seed ${seed} must produce a crowded realm (>=8 castles incl. home), got ${world.castles.length}`);
   assert.equal(world.home.t.b, 'plain', `Seed ${seed} player castle must be on plain`);
   assert.equal(world.home.s.water, true, `Seed ${seed} player castle must have river water within radius`);
   assert.ok(
     (world.home.s.k.wheat ?? 0) + (world.home.s.k.fish ?? 0) > 0,
     `Seed ${seed} player castle must have food (wheat or fish)`
   );
-  assert.ok((world.home.s.k.wood ?? 0) > 0, `Seed ${seed} player castle must have wood`);
-  assert.ok((world.home.s.k.stone ?? 0) > 0, `Seed ${seed} player castle must have stone`);
+  // Timber and stone are NOT guaranteed any more: scarcity is part of the game.
 
   // Wealth score matches sum(count * value)
   const expectedWealth = WORLD_RESOURCES.reduce(
@@ -95,14 +94,14 @@ for (let i = 0; i < 300; i++) {
     }
   }
 
-  // Pairwise spacing >= 11 between all 5 castles & dry flat plain within radius 2.2
+  // Pairwise spacing >= 8.5 between all castles & dry flat plain within radius 2.2
   for (let a = 0; a < world.castles.length; a++) {
     for (let b = a + 1; b < world.castles.length; b++) {
       const dist = Math.hypot(
         world.castles[a].t.x - world.castles[b].t.x,
         world.castles[a].t.y - world.castles[b].t.y
       );
-      assert.ok(dist >= 11, `Castles ${a} and ${b} too close (${dist.toFixed(1)}) on seed ${seed}`);
+      assert.ok(dist >= 8.5, `Castles ${a} and ${b} too close (${dist.toFixed(1)}) on seed ${seed}`);
     }
   }
   for (const spot of world.castles) {
@@ -183,8 +182,8 @@ assert.equal(modsPoorIron.iron, 0, 'Zero nearby iron must halt raw iron extracti
 
 const modsBarren = computeWorldProductionModifiers({});
 assert.equal(modsBarren.food, 0, 'Zero wheat & fish must yield 0x food extraction');
-assert.equal(modsBarren.wood, 0, 'Zero forests must yield 0x wood extraction');
-assert.equal(modsBarren.stone, 0, 'Zero stone & clay must yield 0x stone extraction');
+assert.equal(modsBarren.wood, 0.25, 'Zero forests leave only scavenged timber (0.25x)');
+assert.equal(modsBarren.stone, 0.25, 'Zero stone & clay leave only scavenged stone (0.25x)');
 assert.equal(modsBarren.iron, 0, 'Zero iron veins must yield 0x iron extraction');
 
 const facilities = extractFacilityStates(s1.structures);

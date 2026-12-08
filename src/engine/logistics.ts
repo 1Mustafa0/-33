@@ -1,5 +1,6 @@
 import { GAME_BALANCE, type EconomicBuildingType } from '../config/balance';
 import { getProductionModifiers } from './tech';
+import { consumeReserve } from './reserves';
 import type {
   GameState,
   LogisticsCarrier,
@@ -837,6 +838,10 @@ export function stepCastleLogistics(state: GameState, dt: number): void {
             carrier.kind === 'forge_runner' && Boolean(carrier.forgingImported);
           if (!isImportedSmithing) {
             state.resources[carrier.resource] += delivered;
+            if (carrier.resource === 'stone' || carrier.resource === 'iron' || carrier.resource === 'wood') {
+              const warn = consumeReserve(state, carrier.resource, delivered);
+              if (warn && state.reserves) (state.reserves.pending ??= []).push(warn);
+            }
           }
           state.logisticsDeliveriesCount += 1;
 

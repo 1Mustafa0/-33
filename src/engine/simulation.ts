@@ -7,9 +7,11 @@ import {
 } from '../data/gameData';
 import { soundEngine } from '../audio/soundEngine';
 import { getProductionModifiers, getTechBonuses, stepResearch } from './tech';
+import { regenerateReserves } from './reserves';
 import {
   computeDailyEconomyBreakdown,
   stepEconomyAndMorale,
+  setFacilityWorkers,
   type FacilityWorkerState,
 } from './economy';
 import {
@@ -548,9 +550,41 @@ export function ensureWorldState(state: GameState): void {
   }
 }
 
+export type StartMode = 'established' | 'frontier';
+
+/** Buildings the player must construct himself when starting on the frontier. */
+const FRONTIER_UNBUILT_IDS = ['farm_1', 'lumber_1', 'quarry_1', 'market_1', 'barracks_1', 'forge_1', 'tower_sw'];
+
+function applyFrontierStart(state: GameState, difficulty: DifficultyLevel): void {
+  for (const st of state.structures) {
+    if (!FRONTIER_UNBUILT_IDS.includes(st.id)) continue;
+    st.built = false;
+    st.level = 0;
+    st.hp = 0;
+    st.workersAssigned = 0;
+  }
+  state.resources =
+    difficulty === 'hard'
+      ? { food: 220, wood: 170, stone: 120, iron: 0, gold: 140 }
+      : { food: 260, wood: 200, stone: 140, iron: 0, gold: 170 };
+  // A small militia only: the army grows with the keep
+  const keep: Record<string, number> = { spearman: 6, archer: 3 };
+  const counts: Record<string, number> = {};
+  state.units = state.units.filter((u) => {
+    if (u.faction !== 'player') return true;
+    counts[u.unitClass] = (counts[u.unitClass] ?? 0) + 1;
+    return counts[u.unitClass] <= (keep[u.unitClass] ?? 0);
+  });
+  // Rivals take their time before the first march
+  state.kingdoms.forEach((k) => {
+    k.raidTimer += 120;
+  });
+}
+
 export function createInitialGameState(
   difficulty: DifficultyLevel = 'normal',
-  seed = 104729
+  seed = 104729,
+  startMode: StartMode = 'established'
 ): GameState {
   const world = newWorld(seed);
   const worldSummary = createWorldSummary(world);
@@ -648,6 +682,7 @@ export function createInitialGameState(
     worldSummary,
   };
 
+  if (startMode === 'frontier') applyFrontierStart(initialState, difficulty);
   initialState.ratesPerMin = computeRatesPerMin(initialState);
   return initialState;
 }
@@ -1498,6 +1533,11 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
   // Step logistics carriers: stockpiles ONLY rise when cargo arrives at depot/keep
   stepCastleLogistics(state, dt);
 
+  regenerateReserves(state, dt);
+  if (state.reserves?.pending?.length) {
+    for (const msg of state.reserves.pending.splice(0)) addChronicle(state, 'economy', msg);
+  }
+
   // Technology research progress
   const finishedTech = stepResearch(state, dt);
   if (finishedTech) {
@@ -1571,7 +1611,12 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
           const alreadyMarching = state.expeditions.some(
             (e) => e.kind === 'enemy_raid' && e.kingdomId === k.id
           );
-          if (!alreadyMarching) {
+          // With many kingdoms, only one army marches at a time so raids never stack into a wall of enemies
+          const anyRaidActive = state.expeditions.some((e) => e.kind === 'enemy_raid');
+          const enemiesAtGate = state.units.some((u) => u.faction === 'enemy' && u.hp > 0);
+          if ((anyRaidActive || enemiesAtGate) && !alreadyMarching) {
+            k.raidTimer = 30 + Math.random() * 15;
+          } else if (!alreadyMarching) {
             state.expeditions.push({
               id: uid('exp'),
               kind: 'enemy_raid',
@@ -2839,25 +2884,50 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
     return;
   }
 
+  const totalKingdoms = state.kingdoms.length;
   const occupiedCount = state.kingdoms.filter((k) => k.occupied).length;
   const allianceCount = state.kingdoms.filter((k) => k.treaties.alliance).length;
   const unitedCount = state.kingdoms.filter((k) => k.occupied || k.treaties.alliance).length;
   const peaceCount = state.kingdoms.filter((k) => k.occupied || k.treaties.peace || k.treaties.alliance).length;
+  // Goals scale with the size of the realm (classic 4-kingdom worlds keep 3 / 4)
+  const unitedGoal = Math.max(3, Math.ceil(totalKingdoms * 0.6));
+  const allianceGoal = Math.max(3, Math.ceil(totalKingdoms * 0.5));
   if (
     !state.victoryReason &&
-    (occupiedCount === state.kingdoms.length ||
-      unitedCount >= 3 ||
-      (peaceCount === 4 && state.wavesRepelled >= 2))
+    totalKingdoms > 0 &&
+    (occupiedCount === totalKingdoms ||
+      unitedCount >= unitedGoal ||
+      (peaceCount === totalKingdoms && state.wavesRepelled >= 2))
   ) {
     state.phase = 'VICTORY';
     state.victoryReason =
-      occupiedCount === state.kingdoms.length
-        ? 'أخضعت قلاع الإقليم الأربع ورفعت رايتك فوق كل حصن في انتصار عسكري كاسح!'
-        : allianceCount >= 3
-        ? 'وحّدت الممالك المجاورة تحت 3 تحالفات استراتيجية راسخة مع حصن منيع لا يُقهر!'
-        : unitedCount >= 3
+      occupiedCount === totalKingdoms
+        ? `أخضعت كل قلاع الإقليم (${totalKingdoms}) ورفعت رايتك فوق كل حصن في انتصار عسكري كاسح!`
+        : allianceCount >= allianceGoal
+        ? `وحّدت الممالك المجاورة تحت ${allianceGoal} تحالفات استراتيجية راسخة مع حصن منيع لا يُقهر!`
+        : unitedCount >= unitedGoal
         ? 'بسطت هيبتك على الإقليم عبر الفتح والتحالف لتصبح قلعتك سيدة الممالك!'
         : 'حققت السلام الشامل في الإقليم وأثبتت هيبة قلعتك أمام جميع الغزاة!';
     soundEngine.playFanfare();
   }
+}
+
+/** Puts idle townsfolk to work in a freshly built production facility (player can still re-balance). */
+export function autoStaffNewFacility(state: GameState, structureId: string): void {
+  const target = state.structures.find((item) => item.id === structureId);
+  if (!target || !target.built) return;
+  if (!['farm', 'lumber', 'quarry', 'market', 'forge'].includes(target.type)) return;
+  ensurePopulationState(state);
+  const facilities = extractFacilityStates(state.structures);
+  const total = state.civilianPopulation ?? GAME_BALANCE.startingPopulation;
+  const used = facilities.filter((f) => f.id !== structureId && f.built).reduce((a, f) => a + f.workers, 0);
+  const want = Math.min(
+    GAME_BALANCE.startingWorkers[target.type as 'farm' | 'market' | 'lumber' | 'quarry' | 'forge'] ?? 4,
+    Math.max(0, total - used)
+  );
+  if (want <= 0) return;
+  setFacilityWorkers(facilities, structureId, want, total, false);
+  const f = facilities.find((item) => item.id === structureId);
+  if (f) target.workersAssigned = f.workers;
+  state.ratesPerMin = computeRatesPerMin(state);
 }

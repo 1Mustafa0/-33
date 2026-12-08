@@ -3,7 +3,7 @@ import { createInitialGameState, stepGameSimulation } from '../src/engine/simula
 import { getTotalLogisticsInTransit, getWarehouseInventorySummary } from '../src/engine/logistics';
 
 // 1. Stockpiles MUST NOT increase while carriers are still mid-route
-const state = createInitialGameState('normal', 12345);
+const state = createInitialGameState('normal', 12346);
 state.phase = 'PLAYING';
 
 const startFood = state.resources.food;
@@ -100,7 +100,7 @@ const blockedAfterClear = siegeState.logisticsCarriers.filter((c) => c.blockedBy
 assert.equal(blockedAfterClear, 0, 'Carriers resume passing once gate opens');
 
 // 4. Forge smelts wood -> iron only after forge runner delivers ingots
-const forgeState = createInitialGameState('normal', 999);
+const forgeState = createInitialGameState('normal', 1004);
 forgeState.phase = 'PLAYING';
 const forge = forgeState.structures.find((s) => s.id === 'forge_1')!;
 forge.workersAssigned = 4;
@@ -136,12 +136,12 @@ assert.ok(
   'Forge transport cart must be active when smithy workers are assigned'
 );
 
-// 5. Source-gated extraction: on seed 12345 (0 iron veins nearby), forge CANNOT conjure raw iron out of wood;
+// 5. Source-gated extraction: on seed 12346 (0 iron veins nearby), forge CANNOT conjure raw iron out of wood;
 // once iron is imported into storage, forge smiths weapons/tools using imported iron + wood without duplicating raw iron.
-const noIronState = createInitialGameState('normal', 12345);
+const noIronState = createInitialGameState('normal', 12346);
 noIronState.phase = 'PLAYING';
-assert.equal(noIronState.worldSummary?.nearbyCounts.iron ?? 0, 0, 'Seed 12345 must have 0 nearby iron veins');
-assert.equal(noIronState.worldSummary?.modifiers.iron, 0, 'Seed 12345 must have 0x raw iron modifier');
+assert.equal(noIronState.worldSummary?.nearbyCounts.iron ?? 0, 0, 'Seed 12346 must have 0 nearby iron veins');
+assert.equal(noIronState.worldSummary?.modifiers.iron, 0, 'Seed 12346 must have 0x raw iron modifier');
 
 const noIronForge = noIronState.structures.find((s) => s.id === 'forge_1')!;
 noIronForge.workersAssigned = 4;

@@ -48,6 +48,7 @@ import {
 } from '../engine/worldGen';
 import { isGateOpenForEvacuation } from '../engine/simulation';
 import { TIERED_BUILDING_IDS, drawTieredBuilding } from './tieredBuildings';
+import { drawConstructionSite } from './buildingSites';
 import type {
   BattlefieldCorpse,
   CastleStructure,
@@ -1043,7 +1044,15 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
         drawQueue.push({
           depth: anchor.gx + anchor.gy,
           draw: () =>
-            drawDistinctiveBuilding(
+            !s.built && TIERED_BUILDING_IDS.has(s.id) && STAGE1_BLUEPRINTS[s.id]
+              ? drawConstructionSite(
+                  ctx,
+                  STAGE1_BLUEPRINTS[s.id],
+                  animNow,
+                  VISUAL_PALETTE.goldSelect,
+                  state.selectedStructureId === s.id || hoverStructIdRef.current === s.id
+                )
+              : drawDistinctiveBuilding(
               ctx,
               s.id,
               anchor.gx,

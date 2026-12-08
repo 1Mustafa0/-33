@@ -1,4 +1,5 @@
 import { TECH_BY_ID, TECH_NODES, type TechEffectKey, type TechNode } from '../data/techTree';
+import { reserveFactor } from './reserves';
 import type { GameState, Resources, WorldProductionModifiers } from '../types/game';
 
 export interface ResearchState {
@@ -29,16 +30,19 @@ export function getTechBonuses(state: Pick<GameState, 'research'>): Record<TechE
 export function getProductionModifiers(state: GameState): WorldProductionModifiers | undefined {
   const world = state.worldSummary?.modifiers;
   const b = getTechBonuses(state);
-  if (!world && !(b.food || b.wood || b.stone || b.iron || b.gold)) return undefined;
+  if (!world) return undefined;
+  const fStone = reserveFactor(state, 'stone');
+  const fIron = reserveFactor(state, 'iron');
+  const fWood = reserveFactor(state, 'wood');
   const base: WorldProductionModifiers =
-    world ?? { food: 1, wood: 1, stone: 1, iron: 1, gold: 1, cavalryGoldDiscount: 0 };
+    world;
   return {
     ...base,
     food: base.food * (1 + b.food),
-    wood: base.wood * (1 + b.wood),
-    stone: base.stone * (1 + b.stone),
+    wood: base.wood * (1 + b.wood) * fWood,
+    stone: base.stone * (1 + b.stone) * fStone,
     // A land with no iron stays without iron even with better furnaces.
-    iron: base.iron * (1 + b.iron),
+    iron: base.iron * (1 + b.iron) * fIron,
     gold: base.gold * (1 + b.gold),
   };
 }
