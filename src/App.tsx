@@ -51,6 +51,7 @@ import {
   setFacilityWorkers,
 } from './engine/economy';
 import { getProductionModifiers, startResearch } from './engine/tech';
+import { TECH_NODES } from './data/techTree';
 import { MERC_SPECS, type MercId } from './engine/mercenaries';
 import { DEFENSE_SPECS, type DefenseId } from './engine/defenses';
 import { CIVIC_SPECS, buildCivic, setTaxLevel, type CivicId } from './engine/civic';
@@ -1051,7 +1052,7 @@ export default function App() {
                   <FlaskConical className="w-3 h-3 text-[#E2B46C]" />
                   <span className="text-[#D8CEBE]">التكنولوجيا</span>
                   <strong className="font-num text-[#F3D28C]">
-                    {state.research?.active ? '⏳' : `${state.research?.done.length ?? 0}/19`}
+                    {state.research?.active ? '⏳' : `${state.research?.done.length ?? 0}/${TECH_NODES.length}`}
                   </strong>
                 </button>
                 <button
