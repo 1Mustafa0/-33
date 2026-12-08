@@ -8,6 +8,7 @@ import {
 import { soundEngine } from '../audio/soundEngine';
 import { getProductionModifiers, getTechBonuses, stepResearch } from './tech';
 import { regenerateReserves } from './reserves';
+import { stepDailyPopularity } from './civic';
 import {
   computeDailyEconomyBreakdown,
   stepEconomyAndMorale,
@@ -1479,6 +1480,7 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
         fallen.state = 'working';
       }
     }
+    stepDailyPopularity(state, (txt) => addChronicle(state, 'economy', txt));
     stepDailyDemographics(state, (cat, txt) => addChronicle(state, cat, txt));
 
     // Collect daily tribute from all occupied castles

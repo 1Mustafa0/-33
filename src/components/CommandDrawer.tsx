@@ -15,6 +15,7 @@ import {
   Home,
   Crown,
   HeartPulse,
+  Heart,
   AlertTriangle,
   Shield,
   Package,
@@ -22,6 +23,8 @@ import {
 } from 'lucide-react';
 import ArtIcon from './ArtIcon';
 import { computeCaravanReturn } from '../engine/trade';
+import { CivicPanel } from './CivicPanel';
+import type { CivicId } from '../engine/civic';
 import { getStructureBlueprintInfo, STAGE1_BLUEPRINTS } from '../config/architecture';
 import { GAME_BALANCE, type EconomicBuildingType } from '../config/balance';
 import {
@@ -57,7 +60,7 @@ import type {
   SoldierType,
 } from '../types/game';
 
-export type DrawerTab = 'structure' | 'barracks' | 'ai' | 'trade';
+export type DrawerTab = 'structure' | 'barracks' | 'folk' | 'ai' | 'trade';
 
 interface CommandDrawerProps {
   state: GameState;
@@ -74,6 +77,8 @@ interface CommandDrawerProps {
   onToggleSally: () => void;
   rallyMode?: boolean;
   onToggleRallyMode?: () => void;
+  onBuildCivic: (id: CivicId) => { ok: boolean; reason?: string };
+  onSetTax: (level: number) => void;
   onOrderEvacuation: () => void;
   onSetGateMode: (mode: GateEmergencyMode) => void;
   onSetDoctrine: (doctrine: AIDoctrine) => void;
@@ -120,6 +125,8 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
   onToggleSally,
   rallyMode,
   onToggleRallyMode,
+  onBuildCivic,
+  onSetTax,
   onOrderEvacuation,
   onSetGateMode,
   onSetDoctrine,
@@ -312,6 +319,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
             [
               ['structure', 'التحصين', Hammer],
               ['barracks', 'الجند', Users],
+              ['folk', 'الرعية', Heart],
               ['ai', 'الذكاء', Brain],
               ['trade', 'التجارة', ArrowLeftRight],
             ] as const
@@ -1796,6 +1804,10 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
               )}
             </div>
           </div>
+        )}
+
+        {activeTab === 'folk' && (
+          <CivicPanel state={state} onBuildCivic={onBuildCivic} onSetTax={onSetTax} />
         )}
 
         {activeTab === 'trade' && (

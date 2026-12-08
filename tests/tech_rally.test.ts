@@ -32,6 +32,7 @@ const foodModBefore = getProductionModifiers(s)?.food ?? 1;
 for (let i = 0; i < 40 * 20; i++) stepGameSimulation(s, 0.05);
 assert.ok(s.research!.done.includes('eco_plow'), 'research completes');
 assert.ok(getTechBonuses(s).food > 0.149);
+s.popularity!.value = 50; // isolate tech from mood
 assert.ok((getProductionModifiers(s)?.food ?? 1) > foodModBefore, 'food production modifier rises');
 assert.equal(getTechStatus(s, TECH_BY_ID.eco_rotation), 'locked_tier', 'tier-2 tech needs keep level 2');
 

@@ -509,6 +509,8 @@ export interface GameState {
   research?: { done: string[]; active: { id: string; remainingSec: number; totalSec: number } | null };
   /** Finite local deposits (stone/iron) and slowly regrowing forests. */
   reserves?: import('../engine/reserves').ReserveState;
+  /** Stronghold-style mood: taxes, food variety, inn, church. */
+  popularity?: import('../engine/civic').PopularityState;
   /** Soldier assembly point (iso grid coordinates). */
   rallyPoint?: { gx: number; gy: number };
   kingdoms: Kingdom[];

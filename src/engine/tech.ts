@@ -1,5 +1,6 @@
 import { TECH_BY_ID, TECH_NODES, type TechEffectKey, type TechNode } from '../data/techTree';
 import { reserveFactor } from './reserves';
+import { isCivicBuilt, popularityProductivity } from './civic';
 import type { GameState, Resources, WorldProductionModifiers } from '../types/game';
 
 export interface ResearchState {
@@ -36,14 +37,16 @@ export function getProductionModifiers(state: GameState): WorldProductionModifie
   const fWood = reserveFactor(state, 'wood');
   const base: WorldProductionModifiers =
     world;
+  const mood = popularityProductivity(state);
+  const foodChain = (isCivicBuilt(state, 'mill') ? 1.12 : 1) * (isCivicBuilt(state, 'bakery') ? 1.12 : 1);
   return {
     ...base,
-    food: base.food * (1 + b.food),
-    wood: base.wood * (1 + b.wood) * fWood,
-    stone: base.stone * (1 + b.stone) * fStone,
+    food: base.food * (1 + b.food) * foodChain * mood,
+    wood: base.wood * (1 + b.wood) * fWood * mood,
+    stone: base.stone * (1 + b.stone) * fStone * mood,
     // A land with no iron stays without iron even with better furnaces.
-    iron: base.iron * (1 + b.iron) * fIron,
-    gold: base.gold * (1 + b.gold),
+    iron: base.iron * (1 + b.iron) * fIron * mood,
+    gold: base.gold * (1 + b.gold) * mood,
   };
 }
 

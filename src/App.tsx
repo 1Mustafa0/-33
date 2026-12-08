@@ -51,6 +51,7 @@ import {
   setFacilityWorkers,
 } from './engine/economy';
 import { getProductionModifiers, startResearch } from './engine/tech';
+import { CIVIC_SPECS, buildCivic, setTaxLevel, type CivicId } from './engine/civic';
 import { computeMilitaryPowerReport } from './engine/military';
 import { getTotalLogisticsInTransit } from './engine/logistics';
 import { loadGameFromStorage, saveGameToStorage } from './engine/storage';
@@ -258,6 +259,12 @@ export default function App() {
 
   const handleSelectStructure = useCallback(
     (structureId: string | null) => {
+      if (structureId?.startsWith('civic_')) {
+        setDrawerTab('folk');
+        if (typeof window === 'undefined' || window.innerWidth >= 768) setDrawerCollapsed(false);
+        forceSyncUI();
+        return;
+      }
       stateRef.current.selectedStructureId = structureId;
       if (structureId) {
         setDrawerTab('structure');
@@ -417,6 +424,23 @@ export default function App() {
   const handleToggleSally = () => {
     stateRef.current.sallyActive = !stateRef.current.sallyActive;
     soundEngine.playSwordClink();
+    forceSyncUI();
+  };
+
+  const handleBuildCivic = (id: CivicId) => {
+    const res = buildCivic(stateRef.current, id);
+    if (res.ok) {
+      soundEngine.playBuild();
+      addChronicle(stateRef.current, 'economy', `تم تشييد ${CIVIC_SPECS[id].name}.`);
+      stateRef.current.score += 20;
+      stateRef.current.ratesPerMin = computeRatesPerMin(stateRef.current);
+    }
+    forceSyncUI();
+    return res;
+  };
+
+  const handleSetTax = (level: number) => {
+    setTaxLevel(stateRef.current, level);
     forceSyncUI();
   };
 
@@ -984,6 +1008,18 @@ export default function App() {
               <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 whitespace-nowrap">
                 <button
                   type="button"
+                  onClick={() => {
+                    setDrawerTab('folk');
+                    setDrawerCollapsed(false);
+                  }}
+                  title="شعبية الحاكم: الضرائب وتنوع الطعام والحانة والكنيسة"
+                  className="command-btn-dark flex items-center gap-1.5 px-2.5 py-1 rounded-lg cursor-pointer"
+                >
+                  <span className="text-[#D8CEBE]">الشعبية</span>
+                  <strong className="font-num text-[#F3D28C]">{Math.round(state.popularity?.value ?? 50)}</strong>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setTechModalOpen(true)}
                   title="شجرة التكنولوجيا: ابحث عن تقنيات تقوي اقتصادك وجيشك وتحصيناتك"
                   className="command-btn-dark flex items-center gap-1.5 px-2.5 py-1 rounded-lg cursor-pointer"
@@ -1445,6 +1481,8 @@ export default function App() {
               onToggleSally={handleToggleSally}
               rallyMode={rallyMode}
               onToggleRallyMode={() => setRallyMode((m) => !m)}
+              onBuildCivic={handleBuildCivic}
+              onSetTax={handleSetTax}
               onOrderEvacuation={handleOrderEvacuation}
               onSetGateMode={handleSetGateMode}
               onSetDoctrine={handleSetDoctrine}

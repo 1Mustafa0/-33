@@ -1,4 +1,5 @@
 import { GAME_BALANCE } from '../config/balance';
+import { popularityBirthFactor, popularityEmigrationFraction } from './civic';
 import type {
   CitizenFamily,
   GameState,
@@ -298,7 +299,7 @@ export function computePopulationDynamics(state: GameState): PopulationDynamicsR
 
   const moraleFactor = morale >= 85 ? 1.2 : morale >= 65 ? 1.0 : morale >= 45 ? 0.55 : 0;
 
-  const baseRate = pop * cfg.baseDailyBirthFraction;
+  const baseRate = pop * cfg.baseDailyBirthFraction * popularityBirthFactor(state);
   const dailyBirthRate =
     peaceActive && !atCap
       ? Number((baseRate * nutritionFactor * housingFactor * moraleFactor).toFixed(2))
@@ -323,8 +324,9 @@ export function computePopulationDynamics(state: GameState): PopulationDynamicsR
     (!peaceActive ? pop * cfg.siegeStressDeathFraction : 0) +
     (morale < 35 ? pop * cfg.lowMoraleDeathFraction : 0);
 
+  const emigrants = pop * popularityEmigrationFraction(state);
   const rawMortality =
-    (naturalDeaths + exposureDeaths) * wellSanitationFactor + famineDeaths + siegeStressDeaths;
+    (naturalDeaths + exposureDeaths) * wellSanitationFactor + famineDeaths + siegeStressDeaths + emigrants;
   const dailyDeathRate = pop > 0 ? Number(rawMortality.toFixed(2)) : 0;
 
   return {

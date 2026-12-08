@@ -49,6 +49,8 @@ import {
 import { isGateOpenForEvacuation } from '../engine/simulation';
 import { TIERED_BUILDING_IDS, drawTieredBuilding } from './tieredBuildings';
 import { drawConstructionSite } from './buildingSites';
+import { drawCivicPlot } from './buildingsCivic';
+import { CIVIC_IDS, isCivicBuilt } from '../engine/civic';
 import type {
   BattlefieldCorpse,
   CastleStructure,
@@ -1070,6 +1072,26 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
                     hasActiveForgeCart,
                   }
                 : undefined
+            ),
+        });
+      }
+
+      // Civic plots (mill, bakery, orchard, dairy, brewery, inn, church)
+      for (const cid of CIVIC_IDS) {
+        const bp = STAGE1_BLUEPRINTS[`civic_${cid}`];
+        if (!bp || !isGridVisible(bp.anchorGx, bp.anchorGy)) continue;
+        const built = isCivicBuilt(state, cid);
+        drawQueue.push({
+          depth: bp.anchorGx + bp.anchorGy,
+          draw: () =>
+            drawCivicPlot(
+              ctx,
+              cid,
+              bp,
+              built,
+              animNow,
+              VISUAL_PALETTE.goldSelect,
+              hoverStructIdRef.current === bp.id
             ),
         });
       }
