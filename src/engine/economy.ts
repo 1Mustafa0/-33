@@ -209,6 +209,9 @@ export function getFacilitySourceStatus(
   };
 }
 
+/** Per idle citizen per day. Keeps a bare castle from starving before its first building. */
+export const HAND_LABOUR = { food: 0.6, wood: 0.5, stone: 0.3, gold: 0.3 };
+
 export function computeDailyEconomyBreakdown(
   facilities: FacilityWorkerState[],
   soldierCounts: Record<SoldierType, number>,
@@ -229,6 +232,13 @@ export function computeDailyEconomyBreakdown(
     const mod = worldModifiers ? worldModifiers[rule.resource] ?? 1 : 1;
     gross[rule.resource] += f.workers * rule.amount * mod * getFacilityOutputMultiplier(f.level);
   }
+
+  // Hand labour: citizens without a workplace forage, gather stone and pay what they can
+  const idleCitizens = Math.max(0, totalWorkers - totalAssignedWorkers);
+  gross.food += idleCitizens * HAND_LABOUR.food;
+  gross.wood += idleCitizens * HAND_LABOUR.wood;
+  gross.stone += idleCitizens * HAND_LABOUR.stone;
+  gross.gold += idleCitizens * HAND_LABOUR.gold;
 
   // Forge pass: each 1 iron consumes 1 wood; cannot consume more wood than stock + daily wood income
   let woodConsumedByForgePerDay = 0;

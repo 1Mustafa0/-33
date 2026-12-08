@@ -7,6 +7,7 @@ import { GAME_BALANCE } from '../config/balance';
 import { CIVIC_SPECS, CIVIC_IDS, getCivicStatus, type CivicId } from '../engine/civic';
 import { DEFENSE_IDS, DEFENSE_SPECS, getDefenseStatus, type DefenseId } from '../engine/defenses';
 import ArtIcon from './ArtIcon';
+import { getBuildRequirement, housesAllowedForKeep } from '../engine/castleLevels';
 
 const RES_LABEL: Record<ResourceKey, string> = { food: 'مؤن', wood: 'خشب', stone: 'حجر', iron: 'حديد', gold: 'ذهب' };
 const costText = (c: Partial<Record<ResourceKey, number>>) =>
@@ -70,14 +71,21 @@ export const BuildMenu: React.FC<Props> = ({
       const maxed = s.built && s.level >= s.maxLevel;
       const affordable = canAfford(state.resources, cost);
       const name = BUILDING_SPECS[s.type]?.name ?? s.name;
+      const req = getBuildRequirement(state, s);
       return {
         key: s.id,
         art: s.type,
         title: s.built ? `${s.name} · م${s.level}` : s.name,
         cost,
-        status: maxed ? 'بلغت أقصى مستوى' : s.built ? `ترقية إلى المستوى ${s.level + 1}` : 'لم تُشيَّد بعد',
-        tone: maxed ? 'done' : affordable ? 'ok' : 'warn',
-        disabled: maxed || !affordable,
+        status: maxed
+          ? 'بلغت أقصى مستوى'
+          : req
+          ? req
+          : s.built
+          ? `ترقية إلى المستوى ${s.level + 1}`
+          : 'لم تُشيَّد بعد',
+        tone: maxed ? 'done' : req ? 'locked' : affordable ? 'ok' : 'warn',
+        disabled: maxed || !!req || !affordable,
         action: () => {
           onBuildStructure(s.id);
           setMsg(`${name}: تم التنفيذ`);
@@ -97,14 +105,15 @@ export const BuildMenu: React.FC<Props> = ({
       for (const id of ARMY_CIVIC) out.push(civicCard(id));
     } else if (cat === 'people') {
       const cost = GAME_BALANCE.demographics.houseBuildCost;
+      const houseFull = (state.builtHouses ?? 0) >= (state.maxHouses ?? housesAllowedForKeep(1));
       out.push({
         key: 'house',
         art: 'house',
         title: 'بيت سكني',
         cost,
-        status: `${state.builtHouses ?? GAME_BALANCE.demographics.startingBuiltHouses} / ${state.maxHouses ?? GAME_BALANCE.demographics.maxHouses} بيوت`,
-        tone: hasRes(state, cost) ? 'ok' : 'warn',
-        disabled: !hasRes(state, cost),
+        status: `${state.builtHouses ?? 0} / ${state.maxHouses ?? housesAllowedForKeep(1)} بيوت`,
+        tone: houseFull ? 'locked' : hasRes(state, cost) ? 'ok' : 'warn',
+        disabled: houseFull || !hasRes(state, cost),
         action: () => {
           onBuildHouse();
           setMsg('تم طلب بناء بيت جديد');

@@ -53,6 +53,7 @@ import {
 } from './engine/economy';
 import { getProductionModifiers, startResearch } from './engine/tech';
 import { pendingEvents, resolveDiploEvent } from './engine/diplomacy';
+import { getBuildRequirement, housesAllowedForKeep } from './engine/castleLevels';
 import { DiplomacyInbox } from './components/DiplomacyInbox';
 import { BuildMenu } from './components/BuildMenu';
 import { TECH_NODES } from './data/techTree';
@@ -300,6 +301,12 @@ export default function App() {
     if (!target) return;
     s.selectedStructureId = structureId;
     if (target.built && target.level >= target.maxLevel) return;
+    const reason = getBuildRequirement(s, target);
+    if (reason) {
+      addChronicle(s, 'economy', reason);
+      forceSyncUI();
+      return;
+    }
 
     const cost = getStructureActionCost(target);
     if (!canAfford(s.resources, cost)) return;
@@ -317,6 +324,7 @@ export default function App() {
       target.level += 1;
       target.maxHp = Math.round(target.maxHp * 1.28);
       target.hp = target.maxHp;
+      if (target.type === 'keep') s.maxHouses = housesAllowedForKeep(target.level);
       addChronicle(s, 'economy', `تمت ترقية ${target.name} إلى المستوى ${target.level}.`);
     }
     s.score += 30;

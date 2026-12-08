@@ -11,6 +11,7 @@ import { regenerateReserves } from './reserves';
 import { hireMercenary, type MercId } from './mercenaries';
 import { stepDailyPopularity } from './civic';
 import { stepDiplomacyEvents } from './diplomacy';
+import { housesAllowedForKeep } from './castleLevels';
 import { buildDefense, enemySpeedFactor, stepGateDefenses, type DefenseId } from './defenses';
 import {
   computeDailyEconomyBreakdown,
@@ -557,28 +558,33 @@ export function ensureWorldState(state: GameState): void {
 export type StartMode = 'established' | 'frontier';
 
 /** Buildings the player must construct himself when starting on the frontier. */
-const FRONTIER_UNBUILT_IDS = ['farm_1', 'lumber_1', 'quarry_1', 'market_1', 'barracks_1', 'forge_1', 'tower_sw'];
+/**
+ * Bare-keep start: only the main keep stands (level 1), no walls, no buildings,
+ * an empty treasury and a small household. Everything else must be built from
+ * the build menu, and the keep's level gates what can be built.
+ */
+const FRONTIER_START_POPULATION = 6;
 
-function applyFrontierStart(state: GameState, difficulty: DifficultyLevel): void {
+function applyFrontierStart(state: GameState, _difficulty: DifficultyLevel): void {
   for (const st of state.structures) {
-    if (!FRONTIER_UNBUILT_IDS.includes(st.id)) continue;
+    if (st.id === 'keep_main') {
+      st.built = true;
+      st.level = 1;
+      st.workersAssigned = 0;
+      continue;
+    }
     st.built = false;
     st.level = 0;
     st.hp = 0;
     st.workersAssigned = 0;
   }
-  state.resources =
-    difficulty === 'hard'
-      ? { food: 220, wood: 170, stone: 120, iron: 0, gold: 140 }
-      : { food: 260, wood: 200, stone: 140, iron: 0, gold: 170 };
-  // A small militia only: the army grows with the keep
-  const keep: Record<string, number> = { spearman: 6, archer: 3 };
-  const counts: Record<string, number> = {};
-  state.units = state.units.filter((u) => {
-    if (u.faction !== 'player') return true;
-    counts[u.unitClass] = (counts[u.unitClass] ?? 0) + 1;
-    return counts[u.unitClass] <= (keep[u.unitClass] ?? 0);
-  });
+  state.resources = { food: 0, wood: 0, stone: 0, iron: 0, gold: 0 };
+  // No army before a barracks exists: the household is the only population
+  state.units = state.units.filter((u) => u.faction !== 'player');
+  state.civilianPopulation = FRONTIER_START_POPULATION;
+  state.builtHouses = 1; // the keep shelters the first family
+  state.maxHouses = housesAllowedForKeep(1);
+  state.citizenFamilies = createInitialCitizenFamilies(FRONTIER_START_POPULATION, 1);
   // Rivals take their time before the first march
   state.kingdoms.forEach((k) => {
     k.raidTimer += 120;

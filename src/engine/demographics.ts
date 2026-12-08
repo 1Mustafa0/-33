@@ -444,7 +444,7 @@ export function buildResidentialHouse(state: GameState): {
   if (built >= maxHouses) {
     return {
       ok: false,
-      reason: 'بلغت الأحياء السكنية أقصى طاقتها داخل القلعة (14 بيتاً).',
+      reason: `بلغت الأحياء السكنية أقصى طاقتها عند هذا مستوى القصبة (${maxHouses} بيتاً). ارقِّ القصبة لتوسيعها.`,
       builtHouses: built,
     };
   }
