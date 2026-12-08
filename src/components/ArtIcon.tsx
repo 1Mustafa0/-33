@@ -1,10 +1,11 @@
 import React from 'react';
 import type { SoldierType } from '../types/game';
 import { FRAME, SOLDIER_ART, STRUCTURE_ART, type StructureArtType } from './artData';
+import { CIVIC_ICON_ART, DEFENSE_ICON_ART } from './civicArt';
 
 interface ArtIconProps {
   /** A building type, 'storage', 'house' or a soldier type. */
-  kind: StructureArtType | SoldierType;
+  kind: StructureArtType | SoldierType | string;
   /** Rendered size in px (square). */
   size?: number;
   /** Highlight ring for the selected item. */
@@ -27,7 +28,9 @@ export default function ArtIcon({
   muted = false,
   className = '',
 }: ArtIconProps) {
-  const inner = isSoldier(kind) ? SOLDIER_ART[kind] : STRUCTURE_ART[kind as StructureArtType];
+  const inner = isSoldier(kind)
+    ? SOLDIER_ART[kind]
+    : (STRUCTURE_ART as Record<string, string>)[kind] ?? CIVIC_ICON_ART[kind] ?? DEFENSE_ICON_ART[kind];
   if (!inner) return null;
 
   return (

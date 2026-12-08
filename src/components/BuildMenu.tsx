@@ -6,6 +6,7 @@ import { BUILDING_SPECS } from '../data/gameData';
 import { GAME_BALANCE } from '../config/balance';
 import { CIVIC_SPECS, CIVIC_IDS, getCivicStatus, type CivicId } from '../engine/civic';
 import { DEFENSE_IDS, DEFENSE_SPECS, getDefenseStatus, type DefenseId } from '../engine/defenses';
+import ArtIcon from './ArtIcon';
 
 const RES_LABEL: Record<ResourceKey, string> = { food: 'مؤن', wood: 'خشب', stone: 'حجر', iron: 'حديد', gold: 'ذهب' };
 const costText = (c: Partial<Record<ResourceKey, number>>) =>
@@ -41,6 +42,7 @@ interface Props {
 
 interface Card {
   key: string;
+  art: string;
   title: string;
   cost: Partial<Record<ResourceKey, number>>;
   status: string;
@@ -70,6 +72,7 @@ export const BuildMenu: React.FC<Props> = ({
       const name = BUILDING_SPECS[s.type]?.name ?? s.name;
       return {
         key: s.id,
+        art: s.type,
         title: s.built ? `${s.name} · م${s.level}` : s.name,
         cost,
         status: maxed ? 'بلغت أقصى مستوى' : s.built ? `ترقية إلى المستوى ${s.level + 1}` : 'لم تُشيَّد بعد',
@@ -96,6 +99,7 @@ export const BuildMenu: React.FC<Props> = ({
       const cost = GAME_BALANCE.demographics.houseBuildCost;
       out.push({
         key: 'house',
+        art: 'house',
         title: 'بيت سكني',
         cost,
         status: `${state.builtHouses ?? GAME_BALANCE.demographics.startingBuiltHouses} / ${state.maxHouses ?? GAME_BALANCE.demographics.maxHouses} بيوت`,
@@ -126,6 +130,7 @@ export const BuildMenu: React.FC<Props> = ({
       };
       return {
         key: `civic_${id}`,
+        art: id,
         title: spec.name,
         cost: spec.cost,
         status: labels[st] ?? st,
@@ -151,6 +156,7 @@ export const BuildMenu: React.FC<Props> = ({
       };
       return {
         key: `def_${id}`,
+        art: id,
         title: spec.name,
         cost: spec.cost,
         status: labels[st] ?? st,
@@ -201,7 +207,9 @@ export const BuildMenu: React.FC<Props> = ({
 
       <div className="px-3 pb-3 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
         {cards.map((c) => (
-          <div key={c.key} className="rounded-lg border border-[#D4A359]/20 bg-[#1A1612] p-2.5 flex flex-col gap-1.5">
+          <div key={c.key} className="rounded-lg border border-[#D4A359]/20 bg-[#1A1612] p-2.5 flex gap-2.5">
+            <ArtIcon kind={c.art} size={56} muted={c.tone === 'locked'} className="self-start" />
+            <div className="flex flex-col gap-1.5 min-w-0 flex-1">
             <div className="flex items-start justify-between gap-2">
               <span className="text-sm font-semibold text-[#FFF8EB]">{c.title}</span>
               <span className={`text-[11px] shrink-0 ${toneClass(c.tone)}`}>{c.status}</span>
@@ -215,6 +223,7 @@ export const BuildMenu: React.FC<Props> = ({
             >
               {c.actionLabel}
             </button>
+            </div>
           </div>
         ))}
         {cards.length === 0 && <div className="text-xs text-[#9D907B] py-4 text-center">لا يوجد ما يُبنى هنا.</div>}
