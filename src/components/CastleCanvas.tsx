@@ -898,6 +898,8 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
 
       // Closed 1x1 auto-connecting wall ring + 4 corners + 2 taller gate towers + depth-split 2-tile gate
       for (const wt of wallRing) {
+        // Unbuilt walls, towers and gates are not drawn at all: the build menu places them
+        if (structById.get(wt.structureId)?.built === false) continue;
         if (wt.kind === 'gate') {
           if (!wt.isGateAnchor) continue;
           if (!isGridVisible(wt.gx + 0.5, 25)) continue;
@@ -907,8 +909,9 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
           const gateHov = hoverStructIdRef.current === wt.structureId;
           const gateStruct = structById.get(wt.structureId);
           const gateLevel = gateStruct?.level ?? 1;
+          // Unbuilt works are not damaged: only a standing structure can show breach damage
           const gateHpRatio =
-            gateStruct && gateStruct.maxHp > 0 ? gateStruct.hp / gateStruct.maxHp : 1;
+            gateStruct && gateStruct.built && gateStruct.maxHp > 0 ? gateStruct.hp / gateStruct.maxHp : 1;
           drawQueue.push({
             depth: wt.gx + 24.4,
             draw: () =>
@@ -946,7 +949,8 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
           clickedBuildingRef.current?.id === wt.structureId;
         const isWallHovered = hoverStructIdRef.current === wt.structureId;
         const wallLevel = wallStruct?.level ?? 1;
-        const wallHpRatio = wallStruct && wallStruct.maxHp > 0 ? wallStruct.hp / wallStruct.maxHp : 1;
+        const wallHpRatio =
+          wallStruct && wallStruct.built && wallStruct.maxHp > 0 ? wallStruct.hp / wallStruct.maxHp : 1;
         drawQueue.push({
           depth: wt.gx + wt.gy + 0.5,
           draw: () =>
@@ -1044,7 +1048,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
         if (!VISIBLE_STAGE1_IDS.has(s.id)) continue;
         const anchor = STAGE1_BUILDING_ANCHORS[s.id];
         if (!anchor || !isGridVisible(anchor.gx, anchor.gy)) continue;
-        const hpRatio = s.maxHp > 0 ? s.hp / s.maxHp : 1;
+        const hpRatio = s.built && s.maxHp > 0 ? s.hp / s.maxHp : 1;
         drawQueue.push({
           depth: anchor.gx + anchor.gy,
           draw: () =>
@@ -3077,7 +3081,7 @@ function drawMangonelEmplacement(
   const pos = gridToIsoLocal(gx, gy);
   const built = Boolean(structure?.built);
   const level = structure?.level ?? 1;
-  const hpRatio = structure && structure.maxHp > 0 ? structure.hp / structure.maxHp : 1;
+  const hpRatio = structure && structure.built && structure.maxHp > 0 ? structure.hp / structure.maxHp : 1;
   const outline = isSelected
     ? VISUAL_PALETTE.goldSelect
     : isHovered
@@ -3199,7 +3203,7 @@ function drawBoilingOilEmplacement(
   const pos = gridToIsoLocal(gx, gy);
   const built = Boolean(structure?.built);
   const level = structure?.level ?? 1;
-  const hpRatio = structure && structure.maxHp > 0 ? structure.hp / structure.maxHp : 1;
+  const hpRatio = structure && structure.built && structure.maxHp > 0 ? structure.hp / structure.maxHp : 1;
   const outline = isSelected
     ? VISUAL_PALETTE.goldSelect
     : isHovered
