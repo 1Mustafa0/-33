@@ -1,6 +1,6 @@
 import { CITADEL_WALL_BOUNDS, STAGE1_BLUEPRINTS, defaultOriginOf, isFreePlaceable } from '../config/architecture';
 import type { CastleStructure } from '../types/game';
-import { ISO_GRID_SIZE } from './isoGrid';
+import { ISO_GRID_SIZE, validateTilePlacement, type IsoTerrainCell } from './isoGrid';
 
 /** Free buildings keep at least this many open tiles between their footprints. */
 export const PLACEMENT_STREET_GAP = 1;
@@ -94,3 +94,21 @@ export function checkFreePlacement(
 
   return { ok: true };
 }
+
+/** Terrain check for a whole footprint, using the same rules as single-tile building. */
+export function footprintTerrainCheck(
+  lookup: ReadonlyMap<string, IsoTerrainCell>,
+  id: string,
+  origin: { minGx: number; minGy: number }
+): { valid: boolean; reason: string } {
+  const bp = STAGE1_BLUEPRINTS[id];
+  if (!bp) return { valid: false, reason: 'مبنى غير معروف' };
+  for (let x = origin.minGx; x < origin.minGx + bp.w; x++) {
+    for (let y = origin.minGy; y < origin.minGy + bp.h; y++) {
+      const v = validateTilePlacement(lookup.get(`${x},${y}`));
+      if (!v.valid) return v;
+    }
+  }
+  return { valid: true, reason: '' };
+}
+

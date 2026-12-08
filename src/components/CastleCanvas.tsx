@@ -9,7 +9,7 @@ import {
   type BuildingBlueprint,
 } from '../config/architecture';
 import { GAME_BALANCE } from '../config/balance';
-import { checkFreePlacement, placementOriginFromCursor } from '../engine/placement';
+import { checkFreePlacement, footprintTerrainCheck, placementOriginFromCursor } from '../engine/placement';
 import { applyPlacedOrigins } from '../config/architecture';
 import {
   buildClosedWallRing,
@@ -410,6 +410,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
   const onPlaceRef = useRef(onPlaceStructure);
   onPlaceRef.current = onPlaceStructure;
   const [rallyNotice, setRallyNotice] = useState<string>('');
+  const [placeNotice, setPlaceNotice] = useState<string>('');
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const zoomRef = useRef<number>(ZOOM_LEVELS[1]);
   const targetZoomRef = useRef<number>(ZOOM_LEVELS[1]);
@@ -745,15 +746,17 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
         const origin = placementOriginFromCursor(placing, hTile.gx, hTile.gy);
         const bpPlace = STAGE1_BLUEPRINTS[placing];
         if (origin && bpPlace) {
-          const check = checkFreePlacement(state.structures, state.placements, placing, origin);
+          const structCheck = checkFreePlacement(state.structures, state.placements, placing, origin);
+          const terrainCheck = footprintTerrainCheck(activeTerrain.lookup, placing, origin);
+          const ok = structCheck.ok && terrainCheck.valid;
           for (let tx = origin.minGx; tx < origin.minGx + bpPlace.w; tx++) {
             for (let ty = origin.minGy; ty < origin.minGy + bpPlace.h; ty++) {
               drawIsoDiamond(
                 ctx,
                 tx,
                 ty,
-                check.ok ? 'rgba(111, 143, 58, 0.45)' : 'rgba(178, 58, 46, 0.5)',
-                check.ok ? '#A3E635' : '#FCA5A5'
+                ok ? 'rgba(111, 143, 58, 0.45)' : 'rgba(178, 58, 46, 0.5)',
+                ok ? '#A3E635' : '#FCA5A5'
               );
             }
           }
@@ -1844,6 +1847,16 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       const cell = activeLookup.get(`${gx},${gy}`);
 
       if (placingIdRef.current && onPlaceRef.current) {
+        const pid = placingIdRef.current;
+        const origin = placementOriginFromCursor(pid, gx, gy);
+        const terrainCheck = origin
+          ? footprintTerrainCheck(activeLookup, pid, origin)
+          : { valid: false, reason: '' };
+        if (!terrainCheck.valid) {
+          setPlaceNotice(terrainCheck.reason);
+          return;
+        }
+        setPlaceNotice('');
         onPlaceRef.current(gx, gy);
         return;
       }
@@ -1891,6 +1904,11 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
 
   return (
     <div className="relative w-full h-full">
+      {placingId && placeNotice && (
+        <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 rounded-lg border border-[#FCA5A5]/60 bg-black/75 px-3 py-1.5 text-xs text-[#FCA5A5]">
+          {placeNotice}
+        </div>
+      )}
       {rallyMode && (
         <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 rounded-lg border border-[#FBBF24]/60 bg-black/75 px-3 py-1.5 text-xs text-[#FDE68A]">
           {rallyNotice || 'وضع تحديد التجمع: انقر على أرض مفتوحة داخل الأسوار'}

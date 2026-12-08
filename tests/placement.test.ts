@@ -64,3 +64,16 @@ console.log('PLACEMENT_TEST_PASS');
   assert.equal(onTop.ok, false, 'legacy built barracks still occupies its spot');
 }
 console.log('PLACEMENT_LEGACY_PASS');
+
+// Terrain: water and mountain tiles refuse a footprint; open ground accepts it
+{
+  const { footprintTerrainCheck } = await import('../src/engine/placement');
+  const lookup = new Map<string, { gx: number; gy: number; kind: string }>();
+  for (let x = 0; x < 48; x++) for (let y = 0; y < 48; y++) lookup.set(`${x},${y}`, { gx: x, gy: y, kind: 'sand' });
+  lookup.set('5,5', { gx: 5, gy: 5, kind: 'water' });
+  const w = STAGE1_BLUEPRINTS.farm_1.w;
+  const h = STAGE1_BLUEPRINTS.farm_1.h;
+  assert.equal(footprintTerrainCheck(lookup as any, 'farm_1', { minGx: 4, minGy: 4 }).valid, false, 'water inside footprint');
+  assert.equal(footprintTerrainCheck(lookup as any, 'farm_1', { minGx: 10, minGy: 10 }).valid, true, `open sand ${w}x${h}`);
+}
+console.log('PLACEMENT_TERRAIN_PASS');
