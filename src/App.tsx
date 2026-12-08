@@ -1443,14 +1443,7 @@ export default function App() {
                         {housingSummary.membersPerHouse} = بيت)
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleBuildHouse}
-                      disabled={!canAfford(state.resources, GAME_BALANCE.demographics.houseBuildCost)}
-                      className="ctl ctl-sm ctl-amber shrink-0"
-                    >
-                      بناء بيت #{housingSummary.builtHouses + 1}
-                    </button>
+                    <span className="text-[11px] text-[#FCD34D] shrink-0">من قائمة البناء</span>
                   </div>
                 )}
 
