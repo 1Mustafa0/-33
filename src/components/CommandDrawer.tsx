@@ -25,7 +25,6 @@ import ArtIcon from './ArtIcon';
 import { computeCaravanReturn } from '../engine/trade';
 import { CivicPanel } from './CivicPanel';
 import { MercenaryPanel } from './MercenaryPanel';
-import { DefensePanel } from './DefensePanel';
 import type { DefenseId } from '../engine/defenses';
 import type { MercId } from '../engine/mercenaries';
 import type { CivicId } from '../engine/civic';
@@ -173,9 +172,6 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
 
   const housingSummary = computeHousingSummary(state);
   const popDynamics = computePopulationDynamics(state);
-  const houseCost = GAME_BALANCE.demographics.houseBuildCost;
-  const canAffordHouse = canAfford(state.resources, houseCost);
-  const canBuildMoreHouses = housingSummary.builtHouses < housingSummary.maxHouses;
   const warehouseSummary = getWarehouseInventorySummary(state);
   const evacSummary = getCivilianEvacuationSummary(state);
   const popSummary = getRecruitmentSummary(state);
@@ -676,30 +672,6 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                       </div>
                     </div>
                   )}
-
-                  {/* Build / Upgrade Action */}
-                  {(!selectedStruct.built || selectedStruct.level < selectedStruct.maxLevel) &&
-                    (() => {
-                      const cost = getStructureActionCost(selectedStruct);
-                      const affordable = canAfford(state.resources, cost);
-                      return (
-                        <button
-                          type="button"
-                          onClick={() => onBuildOrUpgrade(selectedStruct.id)}
-                          disabled={!affordable}
-                          className="ctl ctl-block ctl-wrap command-btn-gold flex-col"
-                        >
-                          <span>
-                            {selectedStruct.built
-                              ? `ترقية إلى المستوى ${selectedStruct.level + 1}`
-                              : 'تشييد المنشأة'}
-                          </span>
-                          <span className="text-[11px] font-medium opacity-85">
-                            {formatCostText(cost)}
-                          </span>
-                        </button>
-                      );
-                    })()}
 
                   {/* Repair Action */}
                   {selectedStruct.built &&
@@ -1294,24 +1266,6 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                     </div>
                   )}
 
-                  {canBuildMoreHouses && (
-                    <button
-                      type="button"
-                      onClick={onBuildHouse}
-                      disabled={!canAffordHouse}
-                      className={`ctl ctl-block ctl-between ctl-wrap ${
-                        housingSummary.needsNewHouse ? 'command-btn-gold' : 'command-btn-dark'
-                      }`}
-                    >
-                      <span>
-                        تشييد بيت رعية #{housingSummary.builtHouses + 1} (+
-                        {housingSummary.membersPerHouse} سعة)
-                      </span>
-                      <span className="font-num text-[10px] opacity-90">
-                        {formatCostText(houseCost)}
-                      </span>
-                    </button>
-                  )}
                 </div>
 
                 {/* Growth & Mortality Equations */}
@@ -1522,7 +1476,6 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
             </div>
 
             <MercenaryPanel state={state} onHire={onHireMercenary} />
-            <DefensePanel state={state} onBuild={onBuildDefense} />
 
             {/* Evacuation & Readiness Strip */}
             <div className="py-2.5 border-y border-[#D4A359]/15 flex flex-col gap-2">
@@ -1805,7 +1758,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
         )}
 
         {activeTab === 'folk' && (
-          <CivicPanel state={state} onBuildCivic={onBuildCivic} onSetTax={onSetTax} />
+          <CivicPanel state={state} onSetTax={onSetTax} />
         )}
 
         {activeTab === 'trade' && (

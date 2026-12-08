@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Heart, Hammer, Lock } from 'lucide-react';
+import React from 'react';
+import { Heart, Lock } from 'lucide-react';
 import {
   CIVIC_IDS,
   CIVIC_SPECS,
@@ -14,7 +14,6 @@ const RES: Record<ResourceKey, string> = { food: 'غذاء', wood: 'خشب', sto
 
 interface Props {
   state: GameState;
-  onBuildCivic: (id: CivicId) => { ok: boolean; reason?: string };
   onSetTax: (level: number) => void;
 }
 
@@ -27,8 +26,7 @@ const STATUS_TEXT: Record<string, string> = {
   unaffordable: 'الموارد غير كافية',
 };
 
-export const CivicPanel: React.FC<Props> = ({ state, onBuildCivic, onSetTax }) => {
-  const [msg, setMsg] = useState('');
+export const CivicPanel: React.FC<Props> = ({ state, onSetTax }) => {
   const pop = ensurePopularity(state);
   const v = Math.round(pop.value);
   const mood = v >= 70 ? { t: 'سعيدة', c: '#34D399' } : v >= 40 ? { t: 'راضية', c: '#FBBF24' } : v >= 25 ? { t: 'متذمّرة', c: '#F97316' } : { t: 'غاضبة', c: '#EF4444' };
@@ -137,17 +135,9 @@ export const CivicPanel: React.FC<Props> = ({ state, onBuildCivic, onSetTax }) =
                   </div>
                   <div className="text-[11px] text-[#B7F0CF]">{spec.effectText}</div>
                 </div>
-                <button
-                  type="button"
-                  disabled={status !== 'available'}
-                  onClick={() => {
-                    const r = onBuildCivic(id);
-                    setMsg(r.ok ? `تم تشييد ${spec.name}` : r.reason ?? '');
-                  }}
-                  className="ctl ctl-sm command-btn-crimson disabled:opacity-45 shrink-0"
-                >
-                  {status === 'built' ? '✓ مبني' : status === 'available' ? <><Hammer className="w-3 h-3" /> ابنِ</> : <><Lock className="w-3 h-3" /> {STATUS_TEXT[status]}</>}
-                </button>
+                <span className="shrink-0 text-[11px] text-[#C8BCA8] flex items-center gap-1">
+                  {status === 'built' ? '✓ مبني' : status === 'available' ? 'متاح في قائمة البناء' : <><Lock className="w-3 h-3" /> {STATUS_TEXT[status]}</>}
+                </span>
               </div>
               {status !== 'built' && (
                 <div className="mt-1 flex flex-wrap gap-x-3 text-[10px] text-[#C8BCA8]">
@@ -161,7 +151,6 @@ export const CivicPanel: React.FC<Props> = ({ state, onBuildCivic, onSetTax }) =
             </div>
           );
         })}
-        {msg && <div className="text-xs text-[#E2B46C]">{msg}</div>}
       </div>
     </div>
   );
