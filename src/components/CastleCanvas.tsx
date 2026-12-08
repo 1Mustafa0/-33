@@ -841,7 +841,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       }
 
       // Render sculpted 3D snow-capped mountain peaks on synced 'mount' tiles.
-      // A building standing on the mountain (quarry) clears the peaks under its footprint.
+      // A building standing on the ground (quarry, lumber camp) clears the peaks and trees under its footprint.
       const cutTiles = new Set<string>();
       for (const fs of state.structures) {
         if (!fs.built || !isFreePlaceable(fs.id)) continue;
@@ -892,6 +892,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
 
       // Depth-sorted synced trees (oak / pine / cypress) with crown-only breeze sway
       for (const tree of activeTerrain.forestCells) {
+        if (cutTiles.has(`${Math.floor(tree.gx)},${Math.floor(tree.gy)}`)) continue;
         if (!isGridVisible(tree.gx, tree.gy)) continue;
         drawQueue.push({
           depth: tree.gx + tree.gy + 0.25,
