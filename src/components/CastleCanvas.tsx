@@ -5,9 +5,12 @@ import {
   COURTYARD_WALL_STAIRS,
   RESIDENTIAL_HOUSE_IDS,
   STAGE1_BLUEPRINTS,
+  isFreePlaceable,
   type BuildingBlueprint,
 } from '../config/architecture';
 import { GAME_BALANCE } from '../config/balance';
+import { checkFreePlacement, placementOriginFromCursor } from '../engine/placement';
+import { applyPlacedOrigins } from '../config/architecture';
 import {
   buildClosedWallRing,
   buildIsoTerrainMap,
@@ -22,7 +25,7 @@ import {
   ISO_TILE_H,
   ISO_TILE_W,
   simPointToIsoGrid,
-  STAGE1_BUILDING_ANCHORS,
+  stage1Anchor,
   STAGE1_BUILDING_LABELS,
   validateTilePlacement,
   VISUAL_PALETTE,
@@ -71,6 +74,8 @@ interface CastleCanvasProps {
   onStepFrame?: (rawDt: number) => number;
   rallyMode?: boolean;
   onPickRally?: (gx: number, gy: number) => { ok: boolean; reason?: string };
+  placingId?: string | null;
+  onPlaceStructure?: (gx: number, gy: number) => void;
 }
 
 const MIN_SMOOTH_ZOOM = 0.56;
@@ -395,9 +400,15 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
   onStepFrame,
   rallyMode = false,
   onPickRally,
+  placingId = null,
+  onPlaceStructure,
 }) => {
   const rallyModeRef = useRef(rallyMode);
   rallyModeRef.current = rallyMode;
+  const placingIdRef = useRef(placingId);
+  placingIdRef.current = placingId;
+  const onPlaceRef = useRef(onPlaceStructure);
+  onPlaceRef.current = onPlaceStructure;
   const [rallyNotice, setRallyNotice] = useState<string>('');
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const zoomRef = useRef<number>(ZOOM_LEVELS[1]);
@@ -599,6 +610,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       // Advance simulation synchronously right before rendering (1 unified RAF -> zero phase jitter!)
       const activeSpeed = onStepFrameRef.current ? onStepFrameRef.current(dtSec) : 0;
       const state = stateRef.current;
+      applyPlacedOrigins(state.placements);
       if (state.phase === 'PLAYING') {
         simTimeRef.current += dtMs * (activeSpeed > 0 ? activeSpeed : 1);
       }
@@ -728,7 +740,25 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
 
       // 3. Hover Tile & Engineering Blueprint Footprint Outlines
       const hTile = hoverTileRef.current;
-      if (hTile && rallyModeRef.current) {
+      const placing = placingIdRef.current;
+      if (hTile && placing) {
+        const origin = placementOriginFromCursor(placing, hTile.gx, hTile.gy);
+        const bpPlace = STAGE1_BLUEPRINTS[placing];
+        if (origin && bpPlace) {
+          const check = checkFreePlacement(state.structures, state.placements, placing, origin);
+          for (let tx = origin.minGx; tx < origin.minGx + bpPlace.w; tx++) {
+            for (let ty = origin.minGy; ty < origin.minGy + bpPlace.h; ty++) {
+              drawIsoDiamond(
+                ctx,
+                tx,
+                ty,
+                check.ok ? 'rgba(111, 143, 58, 0.45)' : 'rgba(178, 58, 46, 0.5)',
+                check.ok ? '#A3E635' : '#FCA5A5'
+              );
+            }
+          }
+        }
+      } else if (hTile && rallyModeRef.current) {
         const okTile =
           hTile.gx >= 15 && hTile.gx <= 33 && hTile.gy >= 15 && hTile.gy <= 33 && !findBlueprintAtTile(hTile.gx, hTile.gy);
         drawIsoDiamond(
@@ -1046,7 +1076,8 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
 
       for (const s of state.structures) {
         if (!VISIBLE_STAGE1_IDS.has(s.id)) continue;
-        const anchor = STAGE1_BUILDING_ANCHORS[s.id];
+        if (!s.built && isFreePlaceable(s.id)) continue;
+        const anchor = stage1Anchor(s.id);
         if (!anchor || !isGridVisible(anchor.gx, anchor.gy)) continue;
         const hpRatio = s.built && s.maxHp > 0 ? s.hp / s.maxHp : 1;
         drawQueue.push({
@@ -1137,7 +1168,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
 
       // Courtyard Storage Depot & Central Village Well
       {
-        const depAnchor = STAGE1_BUILDING_ANCHORS.storage_yard;
+        const depAnchor = stage1Anchor('storage_yard')!;
         if (isGridVisible(depAnchor.gx, depAnchor.gy)) {
           drawQueue.push({
             depth: depAnchor.gx + depAnchor.gy,
@@ -1157,7 +1188,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
               ),
           });
         }
-        const wellAnchor = STAGE1_BUILDING_ANCHORS.village_well;
+        const wellAnchor = stage1Anchor('village_well')!;
         if (isGridVisible(wellAnchor.gx, wellAnchor.gy)) {
           drawQueue.push({
             depth: wellAnchor.gx + wellAnchor.gy,
@@ -1180,7 +1211,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
         Math.max(0, state.builtHouses ?? GAME_BALANCE.demographics.startingBuiltHouses)
       );
       for (const hid of RESIDENTIAL_HOUSE_IDS.slice(0, builtHouseCount)) {
-        const anchor = STAGE1_BUILDING_ANCHORS[hid];
+        const anchor = stage1Anchor(hid);
         if (!anchor || !isGridVisible(anchor.gx, anchor.gy)) continue;
         drawQueue.push({
           depth: anchor.gx + anchor.gy,
@@ -1699,11 +1730,14 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
     let best: { id: string; label: string; gx: number; gy: number; structure: CastleStructure | null } | null = null;
     let bestDist = 48;
 
-    for (const [id, anchor] of Object.entries(STAGE1_BUILDING_ANCHORS)) {
+    for (const id of Object.keys(STAGE1_BLUEPRINTS)) {
+      const anchor = stage1Anchor(id);
+      if (!anchor) continue;
       if (id.startsWith('house_')) {
         const hIdx = Number(id.slice(6));
         if (!Number.isNaN(hIdx) && hIdx > builtHouseCount) continue;
       }
+      if (isFreePlaceable(id) && !structs.some((st) => st.id === id && st.built)) continue;
       const bp = STAGE1_BLUEPRINTS[id];
       const elevOffset = bp ? Math.min(44, bp.heightPx * 0.35) : 16;
       const pos = gridToIsoLocal(anchor.gx, anchor.gy);
@@ -1787,7 +1821,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
     const hit = findIsoInteractiveAt(iso.ix, iso.iy);
     hoverStructIdRef.current = hit ? hit.id : null;
     if (canvasRef.current) {
-      canvasRef.current.style.cursor = hit ? 'pointer' : 'grab';
+      canvasRef.current.style.cursor = placingIdRef.current ? 'crosshair' : hit ? 'pointer' : 'grab';
     }
   };
 
@@ -1808,6 +1842,11 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       const gx = Math.floor(grid.gx);
       const gy = Math.floor(grid.gy);
       const cell = activeLookup.get(`${gx},${gy}`);
+
+      if (placingIdRef.current && onPlaceRef.current) {
+        onPlaceRef.current(gx, gy);
+        return;
+      }
 
       if (rallyModeRef.current && onPickRally) {
         const r = onPickRally(grid.gx, grid.gy);

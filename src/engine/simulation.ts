@@ -639,6 +639,7 @@ export function createInitialGameState(
     aiActionCooldown: 3.5,
     structures,
     selectedStructureId: 'gate_south',
+    placements: {},
     units: initialUnits,
     projectiles: [],
     particles: [],

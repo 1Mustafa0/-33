@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import { applyPlacedOrigins, defaultOriginOf, STAGE1_BLUEPRINTS } from '../src/config/architecture';
+import { createInitialGameState } from '../src/engine/simulation';
+import { checkFreePlacement, placementOriginFromCursor } from '../src/engine/placement';
+import { stage1Anchor } from '../src/engine/isoGrid';
+
+const s = createInitialGameState('normal', 777, 'frontier');
+const farm = STAGE1_BLUEPRINTS.farm_1;
+const lumber = STAGE1_BLUEPRINTS.lumber_1;
+const lumberDefault = defaultOriginOf('lumber_1')!;
+
+// Empty ground outside the walls is open for placement
+assert.equal(checkFreePlacement(s.structures, s.placements, 'farm_1', { minGx: 2, minGy: 2 }).ok, true, 'open ground');
+
+// Off the map
+assert.equal(checkFreePlacement(s.structures, s.placements, 'farm_1', { minGx: -1, minGy: 2 }).ok, false, 'left edge');
+assert.equal(checkFreePlacement(s.structures, s.placements, 'farm_1', { minGx: 47, minGy: 47 }).ok, false, 'bottom-right edge');
+
+// Cannot stand on the wall line
+assert.equal(checkFreePlacement(s.structures, s.placements, 'farm_1', { minGx: 13, minGy: 13 }).ok, false, 'corner of the wall ring');
+
+// Cannot overlap the keep
+assert.equal(checkFreePlacement(s.structures, s.placements, 'farm_1', { minGx: 22, minGy: 22 }).ok, false, 'over keep');
+
+// Placing a farm, then keeping a one-tile street before the next building
+s.structures.find((x) => x.id === 'farm_1')!.built = true;
+s.placements = { farm_1: { gx: 2, gy: 2 } };
+const adjacent = { minGx: 2 + farm.w, minGy: 2 };
+assert.equal(checkFreePlacement(s.structures, s.placements, 'lumber_1', adjacent).ok, false, 'no street gap');
+const withStreet = { minGx: 2 + farm.w + 1, minGy: 2 };
+assert.equal(checkFreePlacement(s.structures, s.placements, 'lumber_1', withStreet).ok, true, 'one-tile street accepted');
+
+// Placing onto the farm itself is refused
+assert.equal(checkFreePlacement(s.structures, s.placements, 'lumber_1', { minGx: 2, minGy: 2 }).ok, false, 'occupied by farm');
+
+// An unbuilt free building reserves nothing
+s.structures.find((x) => x.id === 'farm_1')!.built = false;
+assert.equal(checkFreePlacement(s.structures, s.placements, 'lumber_1', { minGx: 2, minGy: 2 }).ok, true, 'unbuilt farm does not block');
+
+// Cursor maps to a footprint centred under the pointer
+const o = placementOriginFromCursor('farm_1', 10.6, 10.6)!;
+assert.equal(o.minGx, 10 - Math.floor(farm.w / 2));
+assert.equal(o.minGy, 10 - Math.floor(farm.h / 2));
+
+// Placed origins move the blueprint and its anchor; clearing restores the authored spot
+s.placements = { lumber_1: { gx: 3, gy: 4 } };
+applyPlacedOrigins(s.placements);
+assert.equal(STAGE1_BLUEPRINTS.lumber_1.minGx, 3);
+assert.equal(STAGE1_BLUEPRINTS.lumber_1.minGy, 4);
+assert.equal(stage1Anchor('lumber_1')!.gx, 3 + lumber.w * 0.5);
+applyPlacedOrigins({});
+assert.equal(STAGE1_BLUEPRINTS.lumber_1.minGx, lumberDefault.minGx, 'default restored');
+assert.equal(STAGE1_BLUEPRINTS.lumber_1.minGy, lumberDefault.minGy, 'default restored (y)');
+
+console.log('PLACEMENT_TEST_PASS');
+
+// A free building already built at its authored spot (older saves) still reserves that spot
+{
+  const old = createInitialGameState('normal', 778, 'frontier');
+  old.structures.find((x) => x.id === 'barracks_1')!.built = true;
+  old.placements = {};
+  const d = defaultOriginOf('barracks_1')!;
+  const onTop = checkFreePlacement(old.structures, old.placements, 'lumber_1', { minGx: d.minGx, minGy: d.minGy });
+  assert.equal(onTop.ok, false, 'legacy built barracks still occupies its spot');
+}
+console.log('PLACEMENT_LEGACY_PASS');

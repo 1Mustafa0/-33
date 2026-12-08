@@ -125,9 +125,11 @@ export const DEFENSE_EMPLACEMENT_SLOTS: Record<
   oil_gate: { gx: 34.42, gy: 25.0, elevPx: 50 },
 };
 
-export const STAGE1_BUILDING_ANCHORS: Record<string, { gx: number; gy: number }> = Object.fromEntries(
-  Object.values(STAGE1_BLUEPRINTS).map((bp) => [bp.id, { gx: bp.anchorGx, gy: bp.anchorGy }])
-);
+/** Live anchor of a stage-1 building; follows the player's placement when it moves. */
+export function stage1Anchor(id: string): { gx: number; gy: number } | undefined {
+  const bp = STAGE1_BLUEPRINTS[id];
+  return bp ? { gx: bp.anchorGx, gy: bp.anchorGy } : undefined;
+}
 
 export const STAGE1_BUILDING_LABELS: Record<string, string> = {
   ...Object.fromEntries(Object.values(STAGE1_BLUEPRINTS).map((bp) => [bp.id, bp.labelAr])),

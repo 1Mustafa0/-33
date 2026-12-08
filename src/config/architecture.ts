@@ -558,6 +558,47 @@ export function getBlueprintElevationMeters(heightPx: number): number {
   return Number((heightPx / CASTLE_ENGINEERING.pxPerMeter).toFixed(1));
 }
 
+/** Buildings the player can place by hand anywhere on the open ground. */
+export const FREE_PLACEABLE_IDS: readonly string[] = [
+  'farm_1',
+  'lumber_1',
+  'quarry_1',
+  'barracks_1',
+  'forge_1',
+  'market_1',
+];
+
+export function isFreePlaceable(id: string): boolean {
+  return FREE_PLACEABLE_IDS.includes(id);
+}
+
+/** Origins as authored, before any player placement is applied. */
+const DEFAULT_ORIGINS: Record<string, { minGx: number; minGy: number }> = Object.fromEntries(
+  Object.values(STAGE1_BLUEPRINTS).map((bp) => [bp.id, { minGx: bp.minGx, minGy: bp.minGy }])
+);
+
+export function defaultOriginOf(id: string): { minGx: number; minGy: number } | null {
+  return DEFAULT_ORIGINS[id] ?? null;
+}
+
+/**
+ * Moves the free-placeable blueprints to the origins the player chose. Unplaced
+ * ones keep their authored origin (they are not drawn until placed).
+ * Idempotent: safe to call every frame.
+ */
+export function applyPlacedOrigins(placements: Record<string, { gx: number; gy: number }> | undefined): void {
+  for (const id of FREE_PLACEABLE_IDS) {
+    const bp = STAGE1_BLUEPRINTS[id];
+    const def = DEFAULT_ORIGINS[id];
+    if (!bp || !def) continue;
+    const p = placements?.[id];
+    bp.minGx = p ? p.gx : def.minGx;
+    bp.minGy = p ? p.gy : def.minGy;
+    bp.anchorGx = bp.minGx + bp.w * 0.5;
+    bp.anchorGy = bp.minGy + bp.h * 0.5;
+  }
+}
+
 export function getStructureBlueprintInfo(structureId: string): {
   footprintText: string;
   areaSqM: number;

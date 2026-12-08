@@ -56,6 +56,9 @@ import { pendingEvents, resolveDiploEvent } from './engine/diplomacy';
 import { getBuildRequirement, housesAllowedForKeep } from './engine/castleLevels';
 import { DiplomacyInbox } from './components/DiplomacyInbox';
 import { BuildMenu } from './components/BuildMenu';
+import { STAGE1_BLUEPRINTS, applyPlacedOrigins, isFreePlaceable } from './config/architecture';
+import { isoGridToSimPoint } from './engine/isoGrid';
+import { checkFreePlacement, placementOriginFromCursor } from './engine/placement';
 import { TECH_NODES } from './data/techTree';
 import { MERC_SPECS, type MercId } from './engine/mercenaries';
 import { DEFENSE_SPECS, type DefenseId } from './engine/defenses';
@@ -94,6 +97,7 @@ import {
 import type {
   AIDoctrine,
   ActiveView,
+  CastleStructure,
   CampaignTargetPriority,
   CampaignVictoryDecision,
   DifficultyLevel,
@@ -117,6 +121,7 @@ export default function App() {
   const [militaryModalOpen, setMilitaryModalOpen] = useState<boolean>(false);
   const [techModalOpen, setTechModalOpen] = useState<boolean>(false);
   const [rallyMode, setRallyMode] = useState<boolean>(false);
+  const [placingId, setPlacingId] = useState<string | null>(null);
   const [attackModalOpen, setAttackModalOpen] = useState<boolean>(false);
   const [attackTargetKingdomId, setAttackTargetKingdomId] = useState<string | null>(null);
   const [dismissedDecisionId, setDismissedDecisionId] = useState<string | null>(null);
@@ -295,6 +300,25 @@ export default function App() {
     [forceSyncUI]
   );
 
+  function completeFirstBuild(s: GameState, target: CastleStructure) {
+    const hasMasonry = s.unlockedTechs.includes('reinforced_masonry');
+    target.built = true;
+    target.level = 1;
+    target.maxHp = hasMasonry ? Math.round(target.maxHp * 1.25) : target.maxHp;
+    target.hp = target.maxHp;
+    autoStaffNewFacility(s, target.id);
+    addChronicle(s, 'economy', `تم تشييد ${target.name} بنجاح.`);
+  }
+
+  useEffect(() => {
+    if (!placingId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPlacingId(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [placingId]);
+
   const handleBuildOrUpgrade = (structureId: string) => {
     const s = stateRef.current;
     const target = s.structures.find((item) => item.id === structureId);
@@ -308,18 +332,20 @@ export default function App() {
       return;
     }
 
+    if (!target.built && isFreePlaceable(structureId)) {
+      setPlacingId(structureId);
+      setBuildMenuOpen(false);
+      addChronicle(s, 'economy', `اختر مكانًا على الأرض لوضع ${target.name}.`);
+      forceSyncUI();
+      return;
+    }
+
     const cost = getStructureActionCost(target);
     if (!canAfford(s.resources, cost)) return;
     s.resources = spendResources(s.resources, cost);
 
-    const hasMasonry = s.unlockedTechs.includes('reinforced_masonry');
     if (!target.built) {
-      target.built = true;
-      target.level = 1;
-      target.maxHp = hasMasonry ? Math.round(target.maxHp * 1.25) : target.maxHp;
-      target.hp = target.maxHp;
-      autoStaffNewFacility(s, target.id);
-      addChronicle(s, 'economy', `تم تشييد ${target.name} بنجاح.`);
+      completeFirstBuild(s, target);
     } else {
       target.level += 1;
       target.maxHp = Math.round(target.maxHp * 1.28);
@@ -330,6 +356,41 @@ export default function App() {
     s.score += 30;
     ensurePopulationState(s);
     soundEngine.playBuild();
+    forceSyncUI();
+  };
+
+  const handlePlaceStructure = (gx: number, gy: number) => {
+    const s = stateRef.current;
+    if (!placingId) return;
+    const target = s.structures.find((item) => item.id === placingId);
+    if (!target || target.built) {
+      setPlacingId(null);
+      return;
+    }
+    const origin = placementOriginFromCursor(placingId, gx, gy);
+    if (!origin) return;
+    const check = checkFreePlacement(s.structures, s.placements, placingId, origin);
+    if (!check.ok) {
+      addChronicle(s, 'economy', check.reason ?? 'لا يمكن البناء هنا.');
+      forceSyncUI();
+      return;
+    }
+    const cost = getStructureActionCost(target);
+    if (!canAfford(s.resources, cost)) {
+      addChronicle(s, 'economy', `لا تكفي الموارد لوضع ${target.name} هنا.`);
+      forceSyncUI();
+      return;
+    }
+    s.resources = spendResources(s.resources, cost);
+    s.placements = { ...(s.placements ?? {}), [placingId]: { gx: origin.minGx, gy: origin.minGy } };
+    applyPlacedOrigins(s.placements);
+    const bp = STAGE1_BLUEPRINTS[placingId];
+    const pt = isoGridToSimPoint(bp.anchorGx, bp.anchorGy);
+    target.x = pt.x;
+    target.y = pt.y;
+    completeFirstBuild(s, target);
+    s.selectedStructureId = placingId;
+    setPlacingId(null);
     forceSyncUI();
   };
 
@@ -1308,6 +1369,18 @@ export default function App() {
 
             {/* Center Unobstructed Playfield */}
             <main className="flex-1 min-w-0 relative h-full overflow-hidden">
+              {placingId && state.activeView === 'CASTLE' && (
+                <div className="absolute bottom-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 rounded-xl border border-amber-300/60 bg-stone-900/90 px-4 py-2 text-sm text-amber-100 shadow-lg">
+                  <span>انقر على الأرض لوضع {STAGE1_BLUEPRINTS[placingId]?.labelAr ?? 'المبنى'}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPlacingId(null)}
+                    className="rounded-lg border border-amber-300/50 px-3 py-1 text-xs hover:bg-amber-300/10"
+                  >
+                    إلغاء (Esc)
+                  </button>
+                </div>
+              )}
               {state.activeView === 'CASTLE' ? (
                 <CastleCanvas
                   stateRef={stateRef}
@@ -1315,6 +1388,8 @@ export default function App() {
                   onStepFrame={stepFrame}
                   rallyMode={rallyMode}
                   onPickRally={handlePickRally}
+                  placingId={placingId}
+                  onPlaceStructure={handlePlaceStructure}
                 />
               ) : (
                 <WorldMapCanvas

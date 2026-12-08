@@ -503,6 +503,8 @@ export interface GameState {
   aiActionCooldown: number;
   structures: CastleStructure[];
   selectedStructureId: string | null;
+  /** Player-chosen origins (top-left tile) for free-placeable buildings. */
+  placements?: Record<string, { gx: number; gy: number }>;
   units: UnitEntity[];
   projectiles: ProjectileEntity[];
   particles: ParticleEntity[];
