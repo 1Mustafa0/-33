@@ -3,7 +3,7 @@ import { autoStaffNewFacility, createInitialGameState, stepGameSimulation } from
 
 const s = createInitialGameState('normal', 777, 'frontier');
 s.phase = 'PLAYING';
-assert.deepEqual(s.resources, { food: 0, wood: 0, stone: 0, iron: 0, gold: 0 }, 'empty treasury');
+assert.deepEqual(s.resources, { food: 150, wood: 300, stone: 200, iron: 40, gold: 60 }, 'starting stock');
 const built = s.structures.filter((x) => x.built).map((x) => x.id);
 assert.deepEqual(built, ['keep_main'], 'only the keep stands');
 assert.equal(s.structures.find((x) => x.id === 'keep_main')!.level, 1);
@@ -18,6 +18,14 @@ assert.ok(s.kingdoms.length >= 5, `crowded realm, got ${s.kingdoms.length}`);
 for (let i = 0; i < 600; i++) stepGameSimulation(s, 0.05);
 for (const k of ['food', 'wood', 'stone', 'iron', 'gold'] as const) assert.ok(s.resources[k] >= 0, k);
 assert.ok(s.resources.food > 0 && s.resources.gold > 0, 'hand labour brings in food and gold');
+
+// Construction is paid in materials only: no building or house costs gold
+const { BUILDING_SPECS } = await import('../src/data/gameData');
+for (const [id, spec] of Object.entries(BUILDING_SPECS)) assert.equal(spec.baseCost.gold ?? 0, 0, `${id} costs no gold`);
+const { CIVIC_SPECS } = await import('../src/engine/civic');
+for (const [id, c] of Object.entries(CIVIC_SPECS)) assert.equal(c.cost.gold ?? 0, 0, `${id} costs no gold`);
+const { DEFENSE_SPECS } = await import('../src/engine/defenses');
+for (const [id, d] of Object.entries(DEFENSE_SPECS)) assert.equal(d.cost.gold ?? 0, 0, `${id} costs no gold`);
 
 // A farm once built is staffed and produces food
 const farm = s.structures.find((x) => x.id === 'farm_1')!;

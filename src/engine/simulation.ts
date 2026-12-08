@@ -564,6 +564,8 @@ export type StartMode = 'established' | 'frontier';
  * the build menu, and the keep's level gates what can be built.
  */
 const FRONTIER_START_POPULATION = 6;
+/** Starting stock: enough to raise the first workshops and feed the household. */
+export const FRONTIER_START_RESOURCES = { food: 150, wood: 300, stone: 200, iron: 40, gold: 60 } as const;
 
 function applyFrontierStart(state: GameState, _difficulty: DifficultyLevel): void {
   for (const st of state.structures) {
@@ -578,7 +580,8 @@ function applyFrontierStart(state: GameState, _difficulty: DifficultyLevel): voi
     st.hp = 0;
     st.workersAssigned = 0;
   }
-  state.resources = { food: 0, wood: 0, stone: 0, iron: 0, gold: 0 };
+  // Enough materials to raise the first workshops; gold is kept for trade
+  state.resources = { ...FRONTIER_START_RESOURCES };
   // No army before a barracks exists: the household is the only population
   state.units = state.units.filter((u) => u.faction !== 'player');
   state.civilianPopulation = FRONTIER_START_POPULATION;

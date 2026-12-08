@@ -452,12 +452,11 @@ export function buildResidentialHouse(state: GameState): {
   const cost = GAME_BALANCE.demographics.houseBuildCost;
   if (
     state.resources.wood < (cost.wood ?? 0) ||
-    state.resources.stone < (cost.stone ?? 0) ||
-    state.resources.gold < (cost.gold ?? 0)
+    state.resources.stone < (cost.stone ?? 0)
   ) {
     return {
       ok: false,
-      reason: `تحتاج ${cost.wood} خشب و${cost.stone} حجر و${cost.gold} ذهب لتشييد بيت جديد.`,
+      reason: `تحتاج ${cost.wood} خشب و${cost.stone} حجر لتشييد بيت جديد.`,
       builtHouses: built,
     };
   }
@@ -466,7 +465,6 @@ export function buildResidentialHouse(state: GameState): {
     ...state.resources,
     wood: Math.max(0, state.resources.wood - (cost.wood ?? 0)),
     stone: Math.max(0, state.resources.stone - (cost.stone ?? 0)),
-    gold: Math.max(0, state.resources.gold - (cost.gold ?? 0)),
   };
   state.builtHouses = built + 1;
   state.score += 65;

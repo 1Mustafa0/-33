@@ -14,7 +14,7 @@ export const GAME_BALANCE = {
     membersPerHouse: 6, // كل 6 أفراد من الرعية يحتاجون بيتاً واحداً: بيوت مطلوبة = ceil(رعية / 6)
     startingBuiltHouses: 7, // 7 × 6 = 42 سعة أولية مقابل 44 من الرعية (عجز مبدئي بيت واحد لتوضيح الحاجة)
     maxHouses: 14, // أقصى عدد مخططات بيوت في الساحة الموسعة (سعة 84 فرداً)
-    houseBuildCost: { wood: 30, stone: 20, gold: 15 } satisfies Partial<Resources>,
+    houseBuildCost: { wood: 45, stone: 20 } satisfies Partial<Resources>, // البناء بالمواد فقط؛ الذهب للتجارة
     royalFamilyCount: 5, // أفراد العائلة الحاكمة المقيمة في القصبة الملكية
     baseDailyBirthFraction: 0.024, // معدل التكاثر الأساسي اليومي لكل فرد
     naturalDeathFraction: 0.006, // معدل الوفاة الطبيعية اليومي

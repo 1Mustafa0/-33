@@ -25,13 +25,13 @@ export const DEFENSE_SPECS: Record<DefenseId, DefenseSpec> = {
     id: 'moat', name: 'الخندق المائي',
     desc: 'خندق عميق مملوء بالماء حول الأسوار يبطئ زحف العدو.',
     effectText: 'العدو أبطأ بنسبة 25% · ضرر الكباش على الأسوار أقل',
-    cost: { stone: 160, wood: 60, gold: 80 }, keepLevel: 2, requires: [],
+    cost: { stone: 160, wood: 140 }, keepLevel: 2, requires: [],
   },
   pitch_ditch: {
     id: 'pitch_ditch', name: 'خندق القطران',
     desc: 'خندق مملوء قطراناً يُشعَل عند اقتراب العدو من البوابة.',
     effectText: 'حرق دوري واسع النطاق عند البوابة (يتطلب الخندق المائي)',
-    cost: { stone: 100, wood: 120, gold: 120, iron: 20 }, keepLevel: 3, requires: ['moat'],
+    cost: { stone: 100, wood: 240, iron: 20 }, keepLevel: 3, requires: ['moat'],
   },
 };
 
