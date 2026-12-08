@@ -840,8 +840,18 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
         });
       }
 
-      // Render sculpted 3D snow-capped mountain peaks on synced 'mount' tiles
+      // Render sculpted 3D snow-capped mountain peaks on synced 'mount' tiles.
+      // A building standing on the mountain (quarry) clears the peaks under its footprint.
+      const cutTiles = new Set<string>();
+      for (const fs of state.structures) {
+        if (!fs.built || !isFreePlaceable(fs.id)) continue;
+        const fbp = STAGE1_BLUEPRINTS[fs.id];
+        if (!fbp) continue;
+        for (let x = fbp.minGx; x < fbp.minGx + fbp.w; x++)
+          for (let y = fbp.minGy; y < fbp.minGy + fbp.h; y++) cutTiles.add(`${x},${y}`);
+      }
       for (const mc of activeTerrain.mountCells) {
+        if (cutTiles.has(`${mc.gx},${mc.gy}`)) continue;
         if (!isGridVisible(mc.gx + 0.5, mc.gy + 0.5)) continue;
         drawQueue.push({
           depth: mc.gx + mc.gy + 0.3,
