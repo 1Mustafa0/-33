@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, X, Shield, Handshake, ArrowLeftRight, Sparkles } from 'lucide-react';
+import { Send, X, Shield, Handshake, ArrowLeftRight, Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
 import { RULER_PORTRAITS } from '../assets/portraits';
 import type { DiplomacyMessage, GameState, Kingdom } from '../types/game';
+import { TRAIT_INFO, buildOfflineResult, ensureDiplo, evaluateProposal, type TreatyKind } from '../engine/diplomacy';
 import { computeSoldierCounts, computeWallIntegrityPct, computeDefenseRating } from '../engine/simulation';
 
 interface DiplomacyModalProps {
@@ -49,6 +50,8 @@ export const DiplomacyModal: React.FC<DiplomacyModalProps> = ({
     giftOffer?: { gold?: number; food?: number };
   } | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
+  const [showInfo, setShowInfo] = useState(false);
+  const diplo = ensureDiplo(kingdom);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -94,6 +97,9 @@ export const DiplomacyModal: React.FC<DiplomacyModalProps> = ({
             stance: kingdom.stance,
             treaties: kingdom.treaties,
             techBonusName: kingdom.techBonusName,
+            trait: TRAIT_INFO[diplo.trait].name + ' — ' + TRAIT_INFO[diplo.trait].desc,
+            trust: Math.round(diplo.trust),
+            memory: diplo.memory.slice(0, 5).map((m) => `يوم ${m.day}: ${m.text}`),
           },
           player: {
             citadelName: 'قلعة الصمود',
@@ -159,6 +165,23 @@ export const DiplomacyModal: React.FC<DiplomacyModalProps> = ({
     }
   };
 
+  const DEALS: Array<{ type: TreatyKind; label: string; text: string; icon: React.ReactNode; done: boolean }> = [
+    { type: 'peace', label: 'معاهدة سلام', icon: <Handshake className="w-4 h-4 text-[#D4A359]" />, done: kingdom.treaties.peace,
+      text: 'نقترح عليكم توقيع معاهدة سلام دائمة تحقن الدماء وتؤمن حدود مملكتينا.' },
+    { type: 'trade', label: 'اتفاقية تجارة', icon: <ArrowLeftRight className="w-4 h-4 text-[#D4A359]" />, done: kingdom.treaties.trade,
+      text: 'نعرض عليكم فتح طرق القوافل التجارية لتبادل الفائض والموارد بين حصوننا.' },
+    { type: 'alliance', label: 'تحالف عسكري', icon: <Shield className="w-4 h-4 text-[#D4A359]" />, done: kingdom.treaties.alliance,
+      text: 'ندعوكم لتحالف عسكري استراتيجي يجمع رايتنا في وجه الغزاة ويحفظ أمن الإقليم.' },
+    { type: 'military_exchange', label: `تبادل خبرات (${kingdom.techBonusName})`, icon: <Sparkles className="w-4 h-4 text-[#D4A359]" />, done: kingdom.treaties.techShared,
+      text: `نرغب في تبادل الخبرات العسكرية معكم لاكتساب (${kingdom.techBonusName}) مقابل مشاركة تكتيكات مهندسينا.` },
+  ];
+  const signDeal = (type: TreatyKind, text: string) => {
+    if (loading) return;
+    onApplyDiplomacyResult(kingdom.id, text, buildOfflineResult(gameState, kingdom, type));
+  };
+  const chanceColor = (l: string) =>
+    l === 'مرجّح' ? 'text-emerald-300' : l === 'ممكن' ? 'text-lime-300' : l === 'بمقابل' ? 'text-amber-300' : 'text-red-300';
+
   const stanceLabel = kingdom.treaties.alliance
     ? 'حليف استراتيجي'
     : kingdom.treaties.peace
@@ -180,7 +203,7 @@ export const DiplomacyModal: React.FC<DiplomacyModalProps> = ({
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#0C0A09]/80 p-4">
       <div className="w-full max-w-4xl h-[min(86vh,720px)] rounded-xl bg-[#1A1613] border border-[#D4A359]/30 shadow-2xl flex flex-col md:flex-row overflow-hidden">
         {/* Right/Side Ruler Profile Panel */}
-        <div className="w-full md:w-80 shrink-0 bg-[#14110E] border-b md:border-b-0 md:border-l border-[#D4A359]/20 p-5 flex flex-col gap-4 overflow-y-auto">
+        <div className={`w-full md:w-80 shrink-0 bg-[#14110E] border-b md:border-b-0 md:border-l border-[#D4A359]/20 p-4 md:p-5 flex flex-col gap-3 md:gap-4 overflow-y-auto ${showInfo ? 'max-h-[60%]' : 'max-h-none'} md:max-h-none`}>
           <div className="flex items-start justify-between gap-2 md:hidden">
             <h2 className="font-display text-xl font-bold text-[#FFF8EB]">{kingdom.name}</h2>
             <button
@@ -194,7 +217,7 @@ export const DiplomacyModal: React.FC<DiplomacyModalProps> = ({
           </div>
 
           <div className="flex md:flex-col items-center md:items-stretch gap-4">
-            <div className="w-20 h-20 md:w-full md:aspect-square rounded-lg overflow-hidden border border-[#D4A359]/25 bg-[#231D18] shrink-0">
+            <div className="w-14 h-14 md:w-full md:aspect-square rounded-lg overflow-hidden border border-[#D4A359]/25 bg-[#231D18] shrink-0">
               {!imgFailed ? (
                 <img
                   src={RULER_PORTRAITS[kingdom.id] ?? kingdom.portraitUrl}
@@ -216,6 +239,14 @@ export const DiplomacyModal: React.FC<DiplomacyModalProps> = ({
               <p className="text-xs text-[#B6A993] leading-relaxed mt-1 hidden md:block">
                 {kingdom.personality}
               </p>
+              <button
+                type="button"
+                onClick={() => setShowInfo((v) => !v)}
+                className="md:hidden self-start flex items-center gap-1 text-[11px] text-[#D4A359]"
+              >
+                {showInfo ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                {showInfo ? 'إخفاء التفاصيل' : 'تفاصيل وذاكرة الملك'}
+              </button>
             </div>
           </div>
 
@@ -223,7 +254,7 @@ export const DiplomacyModal: React.FC<DiplomacyModalProps> = ({
           <div className="flex flex-col gap-1.5 pt-2 border-t border-[#D4A359]/15">
             <div className="flex items-center justify-between text-xs">
               <span className="text-[#B6A993]">العلاقات الدبلوماسية</span>
-              <span className="font-num font-semibold text-[#FFF8EB]">
+              <span dir="ltr" className="font-num font-semibold text-[#FFF8EB]">
                 {kingdom.relation > 0 ? `+${kingdom.relation}` : kingdom.relation} / 100
               </span>
             </div>
@@ -242,8 +273,37 @@ export const DiplomacyModal: React.FC<DiplomacyModalProps> = ({
             <div className="text-xs text-[#D8CEBE]">{stanceLabel}</div>
           </div>
 
+          {/* Character & memory */}
+          <div className={`${showInfo ? 'flex' : 'hidden'} md:flex flex-col gap-1.5 text-xs pt-2 border-t border-[#D4A359]/15`}>
+            <div className="flex items-center justify-between">
+              <span className="text-[#B6A993]">طباع الملك</span>
+              <span className="text-[#F3D28C] font-semibold">{TRAIT_INFO[diplo.trait].name}</span>
+            </div>
+            <div className="text-[11px] text-[#9A8F7C]">{TRAIT_INFO[diplo.trait].desc}</div>
+            <div className="flex items-center justify-between mt-1">
+              <span className="text-[#B6A993]">ثقته بك</span>
+              <span className="font-num text-[#EDE6D8]">{Math.round(diplo.trust)}/100</span>
+            </div>
+            <div className="w-full h-1.5 rounded bg-[#27221D] overflow-hidden">
+              <div className="h-full bg-[#60A5FA]" style={{ width: `${diplo.trust}%` }} />
+            </div>
+            {diplo.memory.length > 0 && (
+              <div className="mt-1 flex flex-col gap-0.5">
+                <span className="text-[#B6A993]">ما يتذكره عنك</span>
+                {diplo.memory.slice(0, 4).map((m, i) => (
+                  <div key={i} className="flex justify-between gap-2 text-[11px]">
+                    <span className="text-[#D8CEBE]">{m.text}</span>
+                    <span className={m.trust >= 0 ? 'text-emerald-300 font-num' : 'text-red-300 font-num'}>
+                      {m.trust >= 0 ? '+' : ''}{m.trust}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           {/* Kingdom Economy & Tech Info (Clean Unboxed Metadata) */}
-          <div className="flex flex-col gap-1.5 text-xs text-[#B6A993] pt-2 border-t border-[#D4A359]/15">
+          <div className={`${showInfo ? 'flex' : 'hidden'} md:flex flex-col gap-1.5 text-xs text-[#B6A993] pt-2 border-t border-[#D4A359]/15`}>
             <div>الوفرة: <span className="text-[#EDE6D8]">{kingdom.specialty}</span></div>
             <div>الاحتياج: <span className="text-[#EDE6D8]">{kingdom.scarcity}</span></div>
             <div>القوة العسكرية: <span className="font-num text-[#EDE6D8]">{kingdom.militaryPower}</span></div>
@@ -253,7 +313,7 @@ export const DiplomacyModal: React.FC<DiplomacyModalProps> = ({
           </div>
 
           {/* Diplomatic Envoys & Gifts */}
-          <div className="flex flex-col gap-2 pt-2 border-t border-[#D4A359]/15 mt-auto">
+          <div className={`${showInfo ? 'flex' : 'hidden'} md:flex flex-col gap-2 pt-2 border-t border-[#D4A359]/15 mt-auto`}>
             <button
               type="button"
               onClick={() => onSendEnvoyGift(kingdom.id, 60, 40)}
@@ -380,72 +440,34 @@ export const DiplomacyModal: React.FC<DiplomacyModalProps> = ({
             </div>
           )}
 
-          {/* Quick Formal Diplomatic Proposals */}
-          <div className="px-5 py-2.5 border-t border-[#D4A359]/15 bg-[#161310] flex flex-wrap gap-2">
-            {!kingdom.treaties.peace && (
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() =>
-                  sendToKing(
-                    'نقترح عليكم توقيع معاهدة سلام دائمة تحقن الدماء وتؤمن حدود مملكتينا.',
-                    'peace'
-                  )
-                }
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#27221D] hover:bg-[#342C25] border border-[#D4A359]/25 text-xs text-[#EDE6D8] cursor-pointer disabled:opacity-50 whitespace-nowrap"
-              >
-                <Handshake className="w-3.5 h-3.5 text-[#D4A359]" />
-                <span>اقتراح معاهدة سلام</span>
-              </button>
-            )}
-            {!kingdom.treaties.trade && (
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() =>
-                  sendToKing(
-                    'نعرض عليكم فتح طرق القوافل التجارية لتبادل الفائض والموارد بين حصوننا.',
-                    'trade'
-                  )
-                }
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#27221D] hover:bg-[#342C25] border border-[#D4A359]/25 text-xs text-[#EDE6D8] cursor-pointer disabled:opacity-50 whitespace-nowrap"
-              >
-                <ArrowLeftRight className="w-3.5 h-3.5 text-[#D4A359]" />
-                <span>عرض اتفاقية تجارة</span>
-              </button>
-            )}
-            {!kingdom.treaties.alliance && (
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() =>
-                  sendToKing(
-                    'ندعوكم لتحالف عسكري استراتيجي يجمع رايتنا في وجه الغزاة ويحفظ أمن الإقليم.',
-                    'alliance'
-                  )
-                }
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#27221D] hover:bg-[#342C25] border border-[#D4A359]/25 text-xs text-[#EDE6D8] cursor-pointer disabled:opacity-50 whitespace-nowrap"
-              >
-                <Shield className="w-3.5 h-3.5 text-[#D4A359]" />
-                <span>طلب تحالف استراتيجي</span>
-              </button>
-            )}
-            {!kingdom.treaties.techShared && (
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() =>
-                  sendToKing(
-                    `نرغب في تبادل الخبرات العسكرية معكم لاكتساب (${kingdom.techBonusName}) مقابل مشاركة تكتيكات مهندسينا.`,
-                    'military_exchange'
-                  )
-                }
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#27221D] hover:bg-[#342C25] border border-[#D4A359]/25 text-xs text-[#EDE6D8] cursor-pointer disabled:opacity-50 whitespace-nowrap"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-[#D4A359]" />
-                <span>تبادل خبرات ({kingdom.techBonusName})</span>
-              </button>
-            )}
+          {/* Instant treaty deals (work offline, decided by relation, trust and strength) */}
+          <div className="px-3 md:px-5 py-2.5 border-t border-[#D4A359]/15 bg-[#161310]">
+            <div className="text-[10px] text-[#9A8F7C] mb-1.5">صفقات رسمية فورية — القرار يعتمد على العلاقة والثقة وقوتك</div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {DEALS.map((deal) => {
+                const ev = evaluateProposal(gameState, kingdom, deal.type);
+                return (
+                  <button
+                    key={deal.type}
+                    type="button"
+                    disabled={loading || deal.done}
+                    onClick={() => signDeal(deal.type, deal.text)}
+                    title={ev.reasons.join(' · ')}
+                    className="flex flex-col items-start gap-0.5 px-2.5 py-1.5 rounded-md bg-[#27221D] hover:bg-[#342C25] border border-[#D4A359]/25 text-right cursor-pointer disabled:opacity-45 disabled:cursor-default"
+                  >
+                    <span className="flex items-center gap-1.5 text-xs text-[#EDE6D8]">{deal.icon}{deal.label}</span>
+                    <span className="text-[10px]">
+                      {deal.done ? <span className="text-emerald-300">سارية ✓</span> : (
+                        <span className={chanceColor(ev.label)}>
+                          فرصة القبول: {ev.label}
+                          {ev.label === 'بمقابل' ? ` (~${Math.max(ev.demandGold, ev.demandFood)} ${ev.demandFood > ev.demandGold ? 'مؤن' : 'ذهب'})` : ''}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Chat Input Form */}
@@ -454,7 +476,7 @@ export const DiplomacyModal: React.FC<DiplomacyModalProps> = ({
               e.preventDefault();
               sendToKing(input, 'none');
             }}
-            className="p-4 border-t border-[#D4A359]/20 flex items-center gap-2.5 bg-[#14110E]"
+            className="p-3 md:p-4 border-t border-[#D4A359]/20 flex items-center gap-2 md:gap-2.5 bg-[#14110E] w-full min-w-0"
           >
             <input
               type="text"
@@ -462,7 +484,7 @@ export const DiplomacyModal: React.FC<DiplomacyModalProps> = ({
               onChange={(e) => setInput(e.target.value)}
               placeholder={`اكتب رسالتك الدبلوماسية إلى ${kingdom.rulerName}...`}
               disabled={loading}
-              className="flex-1 bg-[#1E1915] border border-[#D4A359]/25 focus:border-[#D4A359] rounded-lg px-4 py-2.5 text-sm text-[#FFF8EB] placeholder:text-[#847764] outline-none"
+              className="flex-1 min-w-0 w-full bg-[#1E1915] border border-[#D4A359]/25 focus:border-[#D4A359] rounded-lg px-4 py-2.5 text-sm text-[#FFF8EB] placeholder:text-[#847764] outline-none"
             />
             <button
               type="submit"

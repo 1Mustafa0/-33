@@ -10,6 +10,7 @@ import { getProductionModifiers, getTechBonuses, stepResearch } from './tech';
 import { regenerateReserves } from './reserves';
 import { hireMercenary, type MercId } from './mercenaries';
 import { stepDailyPopularity } from './civic';
+import { stepDiplomacyEvents } from './diplomacy';
 import { buildDefense, enemySpeedFactor, stepGateDefenses, type DefenseId } from './defenses';
 import {
   computeDailyEconomyBreakdown,
@@ -1483,6 +1484,7 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
       }
     }
     stepDailyPopularity(state, (txt) => addChronicle(state, 'economy', txt));
+    stepDiplomacyEvents(state, Math.random, (txt) => addChronicle(state, 'diplomacy', txt));
     stepDailyDemographics(state, (cat, txt) => addChronicle(state, cat, txt));
 
     // Collect daily tribute from all occupied castles

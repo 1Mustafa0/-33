@@ -336,6 +336,7 @@ export interface Kingdom {
   occupiedAtDay?: number;
   garrisonAssigned?: number;
   chatHistory: DiplomacyMessage[];
+  diplo?: import('../engine/diplomacy').DiploState;
 }
 
 export interface MapExpedition {
@@ -515,6 +516,8 @@ export interface GameState {
   /** Stronghold-style mood: taxes, food variety, inn, church. */
   popularity?: import('../engine/civic').PopularityState;
   defenses?: import('../engine/defenses').DefenseId[];
+  diploInbox?: import('../engine/diplomacy').DiploEvent[];
+  worldWars?: import('../engine/diplomacy').WorldWar[];
   pitchCooldown?: number;
   /** Soldier assembly point (iso grid coordinates). */
   rallyPoint?: { gx: number; gy: number };

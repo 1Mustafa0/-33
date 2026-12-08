@@ -105,6 +105,9 @@ interface DiplomacyChatBody {
       techShared: boolean;
     };
     techBonusName: string;
+    trait?: string;
+    trust?: number;
+    memory?: string[];
   };
   player: {
     citadelName: string;
@@ -209,6 +212,8 @@ async function startServer() {
 شخصيتك الدبلوماسية: ${kingdom.personality}
 موارد مملكتك الوفيرة: ${kingdom.specialty} | موارد مملكتك الشحيحة: ${kingdom.scarcity}
 قوتك العسكرية: ${kingdom.militaryPower} | العلاقة الحالية مع اللاعب: ${kingdom.relation} من أصل (-100 إلى +100) | الموقف الحالي: ${kingdom.stance}.
+طباعك الدبلوماسية: ${kingdom.trait ?? 'متوازن'} | ثقتك باللاعب: ${kingdom.trust ?? 50}/100
+ما تتذكره عن اللاعب: ${(kingdom.memory ?? []).join(' ؛ ') || 'لا شيء بعد'} (دع هذه الذكريات تظهر في ردك عند المناسبة).
 المعاهدات السارية مع اللاعب الآن:
 - معاهدة سلام: ${kingdom.treaties.peace ? 'نعم' : 'لا'}
 - اتفاقية تجارة: ${kingdom.treaties.trade ? 'نعم' : 'لا'}

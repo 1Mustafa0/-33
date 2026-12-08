@@ -51,6 +51,8 @@ import {
   setFacilityWorkers,
 } from './engine/economy';
 import { getProductionModifiers, startResearch } from './engine/tech';
+import { pendingEvents, resolveDiploEvent } from './engine/diplomacy';
+import { DiplomacyInbox } from './components/DiplomacyInbox';
 import { TECH_NODES } from './data/techTree';
 import { MERC_SPECS, type MercId } from './engine/mercenaries';
 import { DEFENSE_SPECS, type DefenseId } from './engine/defenses';
@@ -710,6 +712,14 @@ export default function App() {
     };
     k.chatHistory.push(rulerMsg);
     forceSyncUI();
+  };
+
+  const handleResolveDiploEvent = (eventId: string, optionId: string) => {
+    const s = stateRef.current;
+    const res = resolveDiploEvent(s, eventId, optionId, (t) => addChronicle(s, 'diplomacy', t));
+    if (res.ok) soundEngine.playTradeChime();
+    forceSyncUI();
+    return res;
   };
 
   const handleAcceptCounterOffer = (
@@ -1520,6 +1530,14 @@ export default function App() {
               onLaunchCaravan={handleLaunchCaravan}
             />
           </div>
+
+          {/* Autonomous diplomacy messages */}
+          <DiplomacyInbox
+            events={pendingEvents(state)}
+            kingdoms={state.kingdoms}
+            onResolve={handleResolveDiploEvent}
+            onOpenKingdom={(id) => setDiplomacyKingdomId(id)}
+          />
 
           {/* AI King Diplomacy Chat Modal */}
           {activeDiplomacyKingdom && (
