@@ -52,6 +52,7 @@ import {
 } from './engine/economy';
 import { getProductionModifiers, startResearch } from './engine/tech';
 import { MERC_SPECS, type MercId } from './engine/mercenaries';
+import { DEFENSE_SPECS, type DefenseId } from './engine/defenses';
 import { CIVIC_SPECS, buildCivic, setTaxLevel, type CivicId } from './engine/civic';
 import { computeMilitaryPowerReport } from './engine/military';
 import { getTotalLogisticsInTransit } from './engine/logistics';
@@ -78,6 +79,7 @@ import {
   setRallyPoint,
   autoStaffNewFacility,
   hireMercenaryUnit,
+  buildDefenseWork,
   spendResources,
   stanceFromRelation,
   stepGameSimulation,
@@ -446,6 +448,16 @@ export default function App() {
     if (res.ok) {
       soundEngine.playBuild();
       addChronicle(stateRef.current, 'combat', `انضم ${MERC_SPECS[id].name} إلى جيشك مقابل الذهب.`);
+    }
+    forceSyncUI();
+    return res;
+  };
+
+  const handleBuildDefense = (id: DefenseId) => {
+    const res = buildDefenseWork(stateRef.current, id);
+    if (res.ok) {
+      soundEngine.playBuild();
+      addChronicle(stateRef.current, 'combat', `اكتمل بناء ${DEFENSE_SPECS[id].name}.`);
     }
     forceSyncUI();
     return res;
@@ -1495,6 +1507,7 @@ export default function App() {
               onToggleRallyMode={() => setRallyMode((m) => !m)}
               onBuildCivic={handleBuildCivic}
               onHireMercenary={handleHireMercenary}
+              onBuildDefense={handleBuildDefense}
               onSetTax={handleSetTax}
               onOrderEvacuation={handleOrderEvacuation}
               onSetGateMode={handleSetGateMode}

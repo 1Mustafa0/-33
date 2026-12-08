@@ -10,6 +10,7 @@ import { getProductionModifiers, getTechBonuses, stepResearch } from './tech';
 import { regenerateReserves } from './reserves';
 import { hireMercenary, type MercId } from './mercenaries';
 import { stepDailyPopularity } from './civic';
+import { buildDefense, enemySpeedFactor, stepGateDefenses, type DefenseId } from './defenses';
 import {
   computeDailyEconomyBreakdown,
   stepEconomyAndMorale,
@@ -1706,6 +1707,18 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
   ).length;
   const moraleFactor = 0.65 + (state.morale / 100) * 0.35;
 
+  stepGateDefenses(state, dt, enemies, () => {
+    state.floatingTexts.push({
+      id: uid('ft'),
+      x: 500,
+      y: 470,
+      text: 'خندق القطران يشتعل!',
+      color: '#FB923C',
+      life: 1.3,
+    });
+    soundEngine.playSiegeImpact();
+  });
+
   for (const s of state.structures) {
     if (!s.built || s.hp <= 0 || !s.range || !s.fireRate) continue;
     s.cooldown = Math.max(0, (s.cooldown ?? 0) - dt);
@@ -2085,6 +2098,10 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
     if (u.hp <= 0) continue;
     u.hitFlash = Math.max(0, u.hitFlash - dt);
     u.attackCooldown = Math.max(0, u.attackCooldown - dt);
+    if (u.faction === 'enemy') {
+      u.baseSpeed ??= u.speed;
+      u.speed = u.baseSpeed * enemySpeedFactor(state);
+    }
     emitSoldierMovementParticles(state, u, dt, hadEnemiesBefore);
 
     if (u.faction === 'player') {
@@ -2468,7 +2485,10 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
           u.vy = 0;
           if (u.attackCooldown <= 0) {
             u.attackCooldown = u.attackInterval;
-            targetStructure.hp = Math.max(0, targetStructure.hp - u.damage);
+            targetStructure.hp = Math.max(
+              0,
+              targetStructure.hp - u.damage * (u.unitClass === 'battering_ram' && state.defenses?.includes('moat') ? 0.8 : 1)
+            );
             if (u.unitClass === 'battering_ram') {
               state.screenShake = Math.max(state.screenShake, 4.2);
               soundEngine.playSiegeImpact();
@@ -2936,6 +2956,10 @@ export function autoStaffNewFacility(state: GameState, structureId: string): voi
 }
 
 /** Hire a mercenary: spawns a player unit with the mercenary's stats. */
+export function buildDefenseWork(state: GameState, id: DefenseId): { ok: boolean; reason?: string } {
+  return buildDefense(state, id);
+}
+
 export function hireMercenaryUnit(state: GameState, id: MercId): { ok: boolean; reason?: string } {
   const res = hireMercenary(state, id, (cls, index) => spawnPlayerUnit(cls, state.unlockedTechs, index));
   if (res.ok) state.ratesPerMin = computeRatesPerMin(state);

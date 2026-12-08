@@ -1,6 +1,7 @@
 import { TECH_BY_ID, TECH_NODES, type TechEffectKey, type TechNode } from '../data/techTree';
 import { reserveFactor } from './reserves';
-import { isCivicBuilt, popularityProductivity } from './civic';
+import { isCivicBuilt, popularityProductivity, type CivicId } from './civic';
+import { hasDefense, type DefenseId } from './defenses';
 import type { GameState, Resources, WorldProductionModifiers } from '../types/game';
 
 export interface ResearchState {
@@ -50,10 +51,17 @@ export function getProductionModifiers(state: GameState): WorldProductionModifie
   };
 }
 
-export type TechStatus = 'done' | 'active' | 'available' | 'locked_tier' | 'locked_prereq' | 'unaffordable';
+export type TechStatus = 'done' | 'active' | 'available' | 'locked_tier' | 'locked_prereq' | 'locked_building' | 'unaffordable';
 
 export function getKeepLevel(state: GameState): number {
   return state.structures.find((s) => s.id === 'keep_main')?.level ?? 1;
+}
+
+export function hasNeededBuilding(state: GameState, node: TechNode): boolean {
+  if (!node.needs) return true;
+  return node.needs.kind === 'civic'
+    ? isCivicBuilt(state, node.needs.id as CivicId)
+    : hasDefense(state, node.needs.id as DefenseId);
 }
 
 export function getTechStatus(state: GameState, node: TechNode): TechStatus {
@@ -62,6 +70,7 @@ export function getTechStatus(state: GameState, node: TechNode): TechStatus {
   if (r.active?.id === node.id) return 'active';
   if (node.requires.some((q) => !r.done.includes(q))) return 'locked_prereq';
   if (getKeepLevel(state) < node.tier) return 'locked_tier';
+  if (node.needs && !hasNeededBuilding(state, node)) return 'locked_building';
   const res = state.resources;
   for (const [k, v] of Object.entries(node.cost) as Array<[keyof Resources, number]>) {
     if ((res[k] ?? 0) < v) return 'unaffordable';
@@ -78,6 +87,7 @@ export function startResearch(state: GameState, id: string): { ok: boolean; reas
   if (status === 'done') return { ok: false, reason: 'تم بحثها مسبقاً' };
   if (status === 'locked_prereq') return { ok: false, reason: 'أنهِ التقنيات السابقة أولاً' };
   if (status === 'locked_tier') return { ok: false, reason: `تتطلب قلعة (الحصن) مستوى ${node.tier}` };
+  if (status === 'locked_building') return { ok: false, reason: `ابنِ ${node.needs?.label} أولاً` };
   if (status === 'unaffordable') return { ok: false, reason: 'الموارد غير كافية' };
   for (const [k, v] of Object.entries(node.cost) as Array<[keyof Resources, number]>) {
     state.resources[k] -= v;

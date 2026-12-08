@@ -30,7 +30,7 @@ import {
   type TechEffectKey,
   type TechNode,
 } from '../data/techTree';
-import { getKeepLevel, getTechBonuses, getTechStatus, type TechStatus } from '../engine/tech';
+import { getKeepLevel, hasNeededBuilding, getTechBonuses, getTechStatus, type TechStatus } from '../engine/tech';
 import type { GameState, ResourceKey } from '../types/game';
 
 const ICONS: Record<string, React.ComponentType<{ className?: string; style?: React.CSSProperties }>> = {
@@ -99,6 +99,7 @@ export function TechTreeModal({ state, onStartResearch, onClose }: Props) {
     unaffordable: 'الموارد غير كافية',
     locked_prereq: 'أنهِ التقنيات السابقة أولاً',
     locked_tier: `تتطلب الحصن مستوى ${selected.tier}`,
+    locked_building: `ابنِ ${selected.needs?.label ?? 'المبنى المطلوب'} أولاً`,
   };
 
   return (
@@ -216,7 +217,7 @@ export function TechTreeModal({ state, onStartResearch, onClose }: Props) {
                           <span className="relative">
                             <Icon className="w-6 h-6" style={{ color: status === 'done' ? br.color : '#E8DCC6' }} />
                             {status === 'done' && <Check className="absolute -top-1 -left-2 w-3.5 h-3.5 text-emerald-300" />}
-                            {(status === 'locked_prereq' || status === 'locked_tier') && (
+                            {(status === 'locked_prereq' || status === 'locked_tier' || status === 'locked_building') && (
                               <Lock className="absolute -top-1 -left-2 w-3 h-3 text-white/60" />
                             )}
                           </span>
@@ -248,6 +249,14 @@ export function TechTreeModal({ state, onStartResearch, onClose }: Props) {
                 </div>
               ))}
             </div>
+            {selected.needs && (
+              <div className="rounded-lg bg-white/5 p-2.5 text-sm">
+                <div className="text-[11px] text-[#9A8F7C] mb-1">يتطلب مبنى</div>
+                <span className={hasNeededBuilding(state, selected) ? 'text-emerald-300' : 'text-amber-300'}>
+                  {selected.needs.label} {hasNeededBuilding(state, selected) ? '✓' : '(غير مبني)'}
+                </span>
+              </div>
+            )}
             <div className="rounded-lg bg-white/5 p-2.5 text-sm">
               <div className="text-[11px] text-[#9A8F7C] mb-1">
                 التكلفة · المدة <span className="font-num">{selected.researchSec}</span>ث

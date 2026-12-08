@@ -115,6 +115,7 @@ export interface UnitEntity {
   kingdomId?: string;
   /** Hired Arab mercenary type (paid in gold, no citizens needed). */
   merc?: import('../engine/mercenaries').MercId;
+  baseSpeed?: number;
 }
 
 export interface ProjectileEntity {
@@ -513,6 +514,8 @@ export interface GameState {
   reserves?: import('../engine/reserves').ReserveState;
   /** Stronghold-style mood: taxes, food variety, inn, church. */
   popularity?: import('../engine/civic').PopularityState;
+  defenses?: import('../engine/defenses').DefenseId[];
+  pitchCooldown?: number;
   /** Soldier assembly point (iso grid coordinates). */
   rallyPoint?: { gx: number; gy: number };
   kingdoms: Kingdom[];

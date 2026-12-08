@@ -25,6 +25,8 @@ import ArtIcon from './ArtIcon';
 import { computeCaravanReturn } from '../engine/trade';
 import { CivicPanel } from './CivicPanel';
 import { MercenaryPanel } from './MercenaryPanel';
+import { DefensePanel } from './DefensePanel';
+import type { DefenseId } from '../engine/defenses';
 import type { MercId } from '../engine/mercenaries';
 import type { CivicId } from '../engine/civic';
 import { getStructureBlueprintInfo, STAGE1_BLUEPRINTS } from '../config/architecture';
@@ -81,6 +83,7 @@ interface CommandDrawerProps {
   onToggleRallyMode?: () => void;
   onBuildCivic: (id: CivicId) => { ok: boolean; reason?: string };
   onHireMercenary: (id: MercId) => { ok: boolean; reason?: string };
+  onBuildDefense: (id: DefenseId) => { ok: boolean; reason?: string };
   onSetTax: (level: number) => void;
   onOrderEvacuation: () => void;
   onSetGateMode: (mode: GateEmergencyMode) => void;
@@ -130,6 +133,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
   onToggleRallyMode,
   onBuildCivic,
   onHireMercenary,
+  onBuildDefense,
   onSetTax,
   onOrderEvacuation,
   onSetGateMode,
@@ -1533,6 +1537,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
             </div>
 
             <MercenaryPanel state={state} onHire={onHireMercenary} />
+            <DefensePanel state={state} onBuild={onBuildDefense} />
 
             {/* Evacuation & Readiness Strip */}
             <div className="py-2.5 border-y border-[#D4A359]/15 flex flex-col gap-2">

@@ -51,6 +51,7 @@ import { TIERED_BUILDING_IDS, drawTieredBuilding } from './tieredBuildings';
 import { drawConstructionSite } from './buildingSites';
 import { drawCivicPlot } from './buildingsCivic';
 import { CIVIC_IDS, isCivicBuilt } from '../engine/civic';
+import { hasDefense } from '../engine/defenses';
 import { MERC_SPECS } from '../engine/mercenaries';
 import type {
   BattlefieldCorpse,
@@ -1075,6 +1076,39 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
                 : undefined
             ),
         });
+      }
+
+      // Outer defensive works: moat ring, stake pits and the pitch ditch at the gate
+      {
+        const tiles: Array<{ gx: number; gy: number; kind: 'water' | 'bridge' | 'stakes' | 'pitch' }> = [];
+        const gateRow = (gy: number) => gy >= CITADEL_RING.gateYStart - 1 && gy <= CITADEL_RING.gateYEnd + 1;
+        if (hasDefense(state, 'moat')) {
+          for (let gx = 12; gx <= 36; gx++) {
+            for (let gy = 12; gy <= 36; gy++) {
+              const off = Math.max(Math.abs(gx - 24), Math.abs(gy - 24));
+              if (off < 11 || off > 12) continue;
+              const onGateSide = gx >= 35 && gateRow(gy);
+              tiles.push({ gx, gy, kind: onGateSide ? 'bridge' : 'water' });
+            }
+          }
+        }
+        if (hasDefense(state, 'stake_pits')) {
+          for (let gx = 37; gx <= 38; gx++) {
+            for (let gy = 19; gy <= 30; gy++) if (!gateRow(gy)) tiles.push({ gx, gy, kind: 'stakes' });
+          }
+        }
+        if (hasDefense(state, 'pitch_ditch')) {
+          for (let gy = CITADEL_RING.gateYStart - 1; gy <= CITADEL_RING.gateYEnd + 1; gy++) {
+            tiles.push({ gx: 38, gy, kind: 'pitch' });
+          }
+        }
+        for (const t of tiles) {
+          if (!isGridVisible(t.gx, t.gy)) continue;
+          drawQueue.push({
+            depth: t.gx + t.gy - 0.9,
+            draw: () => drawDefenseTile(ctx, t.gx, t.gy, t.kind, animNow),
+          });
+        }
       }
 
       // Civic plots (mill, bakery, orchard, dairy, brewery, inn, church)
@@ -8302,3 +8336,71 @@ function drawBattleParticle(
   ctx.restore();
 }
 
+
+
+function drawDefenseTile(
+  ctx: CanvasRenderingContext2D,
+  gx: number,
+  gy: number,
+  kind: 'water' | 'bridge' | 'stakes' | 'pitch',
+  now: number
+) {
+  const c = gridToIsoLocal(gx, gy);
+  const hw = ISO_TILE_W / 2;
+  const hh = ISO_TILE_H / 2;
+  const diamond = (r: number) => {
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y - hh * r);
+    ctx.lineTo(c.x + hw * r, c.y);
+    ctx.lineTo(c.x, c.y + hh * r);
+    ctx.lineTo(c.x - hw * r, c.y);
+    ctx.closePath();
+  };
+  if (kind === 'water' || kind === 'bridge') {
+    ctx.fillStyle = '#4a3a28';
+    diamond(1.02);
+    ctx.fill();
+    ctx.fillStyle = '#2f6f92';
+    diamond(0.88);
+    ctx.fill();
+    const w = Math.sin(now / 600 + gx * 1.3 + gy * 0.7);
+    ctx.strokeStyle = 'rgba(190,230,245,0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(c.x - 10, c.y + w * 1.5);
+    ctx.lineTo(c.x + 2, c.y - 2 + w * 1.5);
+    ctx.stroke();
+    if (kind === 'bridge') {
+      ctx.fillStyle = '#8b6a3e';
+      diamond(0.82);
+      ctx.fill();
+      ctx.strokeStyle = '#4a3320';
+      ctx.lineWidth = 1;
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.moveTo(c.x + i * 6 - 8, c.y - 5 + Math.abs(i) * 0.5);
+        ctx.lineTo(c.x + i * 6 + 8, c.y + 5 - Math.abs(i) * 0.5);
+        ctx.stroke();
+      }
+    }
+  } else if (kind === 'pitch') {
+    ctx.fillStyle = '#1b1510';
+    diamond(0.95);
+    ctx.fill();
+    ctx.fillStyle = `rgba(255,140,40,${0.25 + 0.15 * Math.sin(now / 300 + gy)})`;
+    diamond(0.5);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = '#3b2c1c';
+    diamond(0.8);
+    ctx.fill();
+    ctx.strokeStyle = '#d2b37a';
+    ctx.lineWidth = 1.4;
+    for (const [ox, oy] of [[-8, 0], [0, -4], [8, 1], [1, 5]]) {
+      ctx.beginPath();
+      ctx.moveTo(c.x + ox, c.y + oy);
+      ctx.lineTo(c.x + ox + 1, c.y + oy - 9);
+      ctx.stroke();
+    }
+  }
+}
