@@ -123,6 +123,9 @@ export function scoreProposal(state: GameState, k: Kingdom, type: TreatyKind): {
     default: break;
   }
   if (k.stance === 'war' && type !== 'peace') score -= 20;
+  const inWar = (state.worldWars ?? []).some((w) => w.a === k.id || w.b === k.id);
+  if (inWar && type === 'alliance') { score -= 10; reasons.push('مشغول بحربه الآن'); }
+  if (inWar && type === 'peace') { score += 4; reasons.push('يريد جبهة هادئة لحربه'); }
   if (type === 'trade' && k.treaties.trade) score = -99;
   return { score, reasons };
 }

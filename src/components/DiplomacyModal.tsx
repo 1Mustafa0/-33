@@ -456,6 +456,9 @@ export const DiplomacyModal: React.FC<DiplomacyModalProps> = ({
                     className="flex flex-col items-start gap-0.5 px-2.5 py-1.5 rounded-md bg-[#27221D] hover:bg-[#342C25] border border-[#D4A359]/25 text-right cursor-pointer disabled:opacity-45 disabled:cursor-default"
                   >
                     <span className="flex items-center gap-1.5 text-xs text-[#EDE6D8]">{deal.icon}{deal.label}</span>
+                    {!deal.done && ev.reasons.length > 0 && (
+                      <span className="text-[10px] text-[#9A8F7C] leading-snug">{ev.reasons[0]}</span>
+                    )}
                     <span className="text-[10px]">
                       {deal.done ? <span className="text-emerald-300">سارية ✓</span> : (
                         <span className={chanceColor(ev.label)}>
