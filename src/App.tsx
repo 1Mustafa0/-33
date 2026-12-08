@@ -885,10 +885,10 @@ export default function App() {
                     ['food', 'مؤن', '#6EE7B7'],
                   ] as Array<[ResourceKey, string, string]>
                 ).map(([key, label, dotColor]) => {
-                  const alert = resourceAlerts[key];
-                  const isCritical = alert.severity === 'critical';
-                  const isLow = alert.severity === 'low';
-                  const hasAlert = isCritical || isLow;
+                  // Stock levels are shown as plain numbers: no alert colours, icons or labels.
+                  const isCritical = false;
+                  const isLow = false;
+                  const hasAlert = false;
                   const isHovered = hoveredResource === key;
                   return (
                     <div
@@ -1105,9 +1105,7 @@ export default function App() {
                   onClick={() => handleSelectStructure(housingSummary.builtHouses > 0 ? 'house_1' : 'keep_main')}
                   title={`معادلة البيوت: كل ${housingSummary.membersPerHouse} أفراد = بيت (سعة ${housingSummary.housingCapacity})`}
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border cursor-pointer transition-colors ${
-                    housingSummary.needsNewHouse
-                      ? 'bg-[#78350F]/65 border-[#F59E0B]/70 text-[#FDE68A] motion-safe:animate-pulse'
-                      : 'bg-[#171310] border-[#D4A359]/20 text-[#C8BCA8] hover:text-[#FFF8EB] hover:border-[#D4A359]/40'
+                    'bg-[#171310] border-[#D4A359]/20 text-[#C8BCA8] hover:text-[#FFF8EB] hover:border-[#D4A359]/40'
                   }`}
                 >
                   <Home className="w-3 h-3 text-[#E2B46C]" />
@@ -1115,11 +1113,6 @@ export default function App() {
                   <strong className="font-num text-[#FFF8EB]">
                     {housingSummary.builtHouses}/{housingSummary.housesRequired}
                   </strong>
-                  {housingSummary.needsNewHouse && (
-                    <span className="font-num text-[10px] text-[#FCD34D]">
-                      (عجز {housingSummary.housingDeficit})
-                    </span>
-                  )}
                 </button>
                 <span className="text-[#A89B86] hidden md:inline">
                   الجند <strong className="font-num text-[#FFF8EB]">{totalSoldiers}</strong>
@@ -1426,26 +1419,6 @@ export default function App() {
                   )}
                 </div>
               )}
-
-              {/* Housing Shortage Need Notification Banner (Castle View, non-blocking) */}
-              {state.activeView === 'CASTLE' &&
-                !showSiegeAlertPanel &&
-                housingSummary.needsNewHouse &&
-                housingSummary.builtHouses < housingSummary.maxHouses && (
-                  <div className="pointer-events-auto absolute top-3 right-3 z-20 flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#2B180B]/95 border border-[#F59E0B]/55 text-xs text-[#FDE68A] shadow-xl max-w-[min(390px,calc(100%-24px))]">
-                    <Home className="w-4 h-4 text-[#F59E0B] shrink-0" />
-                    <div className="min-w-0">
-                      <div className="font-bold text-[#FFF8EB]">
-                        احتياج سكني: {housingSummary.unhousedCitizens} من الرعية بلا مأوى
-                      </div>
-                      <div className="text-[11px] font-num text-[#FCD34D]">
-                        المطلوب {housingSummary.housesRequired} بيتاً · المبني {housingSummary.builtHouses} (كل{' '}
-                        {housingSummary.membersPerHouse} = بيت)
-                      </div>
-                    </div>
-                    <span className="text-[11px] text-[#FCD34D] shrink-0">من قائمة البناء</span>
-                  </div>
-                )}
 
               {/* Compact Bottom-Right Chronicle Log (strictly above zoom controls inside Castle playfield) */}
               {state.activeView === 'CASTLE' && (
