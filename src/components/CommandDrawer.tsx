@@ -252,22 +252,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
     }
   };
 
-  if (collapsed) {
-    return (
-      <div className="pointer-events-auto absolute bottom-3 left-3 md:top-3 md:bottom-auto md:left-3 z-20">
-        <button
-          type="button"
-          onClick={onToggleCollapsed}
-          aria-label="فتح ديوان القيادة"
-          className="ctl command-panel-surface border border-[#D4A359]/35 text-[#FFF8EB] hover:border-[#D4A359]/70"
-        >
-          <Crown className="w-4 h-4 text-[#E2B46C]" />
-          <span className="font-display text-sm">ديوان القيادة</span>
-          <ChevronRight className="w-3.5 h-3.5 text-[#C8BCA8]" />
-        </button>
-      </div>
-    );
-  }
+  if (collapsed) return null; // the bottom dock in App opens the command panel
 
   // Dynamic trade rate based on treaty & kingdom specialty/scarcity
   const tradeExpectedOut = computeCaravanReturn(
@@ -325,12 +310,12 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
         <div className="ctl-seg ctl-seg-fill" role="tablist" aria-label="أقسام ديوان القيادة">
           {(
             [
-              ['structure', 'التحصين', Hammer],
-              ['barracks', 'الجند', Users],
-              ['folk', 'الرعية', Heart],
-              ['ai', 'الذكاء', Brain],
-              ['trade', 'التجارة', ArrowLeftRight],
-            ] as const
+              ...(activeTab === 'barracks' ? [['barracks', 'الثكنات', Users] as const] : []),
+              ['structure', 'التحصين', Hammer] as const,
+              ['folk', 'الرعية', Heart] as const,
+              ['ai', 'الذكاء', Brain] as const,
+              ['trade', 'التجارة', ArrowLeftRight] as const,
+            ]
           ).map(([tabKey, label, Icon]) => {
             const isActive = activeTab === tabKey;
             return (
@@ -1595,7 +1580,9 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                 </div>
                 {!popSummary.barracksReady && (
                   <div className="text-[11px] text-[#FCA5A5]">
-                    ثكنات الجند مدمرة — رمّمها أولاً لاستئناف التجنيد.
+                    {state.structures.find((x) => x.id === 'barracks_1')?.built
+                      ? 'ثكنات الجند مدمرة — رمّمها أولاً لاستئناف التجنيد.'
+                      : 'ثكنات الجند لم تُشيَّد بعد — ابنِها من قائمة البناء أولاً.'}
                   </div>
                 )}
                 {(popSummary.forgedWeapons < 2 || popSummary.craftedTools < 2) && (

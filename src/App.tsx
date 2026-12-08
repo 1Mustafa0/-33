@@ -12,6 +12,7 @@ import {
   RotateCcw,
   AlertTriangle,
   Crown,
+  Hammer,
   Swords,
   Home,
   FlaskConical,
@@ -53,6 +54,7 @@ import {
 import { getProductionModifiers, startResearch } from './engine/tech';
 import { pendingEvents, resolveDiploEvent } from './engine/diplomacy';
 import { DiplomacyInbox } from './components/DiplomacyInbox';
+import { BuildMenu } from './components/BuildMenu';
 import { TECH_NODES } from './data/techTree';
 import { MERC_SPECS, type MercId } from './engine/mercenaries';
 import { DEFENSE_SPECS, type DefenseId } from './engine/defenses';
@@ -106,6 +108,7 @@ export default function App() {
   const [, setTickVersion] = useState(0);
   const [muted, setMuted] = useState(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('structure');
+  const [buildMenuOpen, setBuildMenuOpen] = useState(false);
   const [drawerCollapsed, setDrawerCollapsed] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
   );
@@ -273,6 +276,13 @@ export default function App() {
         return;
       }
       stateRef.current.selectedStructureId = structureId;
+      if (structureId?.startsWith('barracks')) {
+        setDrawerTab('barracks');
+        setBuildMenuOpen(false);
+        if (typeof window === 'undefined' || window.innerWidth >= 768) setDrawerCollapsed(false);
+        forceSyncUI();
+        return;
+      }
       if (structureId) {
         setDrawerTab('structure');
         if (typeof window === 'undefined' || window.innerWidth >= 768) {
@@ -1529,6 +1539,44 @@ export default function App() {
               onOpenAttackCampaign={handleOpenAttackCampaign}
               onLaunchCaravan={handleLaunchCaravan}
             />
+
+            {/* Saladin-style bottom dock: build menu and command panel */}
+            {state.activeView !== 'WORLD_MAP' && (
+              <div className="ctl-dock pointer-events-auto absolute bottom-3 left-3 md:left-1/2 md:-translate-x-1/2 z-20 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setBuildMenuOpen((o) => !o)}
+                  aria-pressed={buildMenuOpen}
+                  className={`ctl ${buildMenuOpen ? 'command-btn-gold' : 'command-btn-dark'}`}
+                >
+                  <Hammer className="w-4 h-4" />
+                  <span>البناء</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBuildMenuOpen(false);
+                    setDrawerCollapsed((c) => !c);
+                  }}
+                  aria-pressed={!drawerCollapsed}
+                  className={`ctl ${!drawerCollapsed ? 'command-btn-gold' : 'command-btn-dark'}`}
+                >
+                  <Crown className="w-4 h-4" />
+                  <span>القيادة</span>
+                </button>
+              </div>
+            )}
+
+            {buildMenuOpen && state.activeView !== 'WORLD_MAP' && (
+              <BuildMenu
+                state={state}
+                onClose={() => setBuildMenuOpen(false)}
+                onBuildStructure={handleBuildOrUpgrade}
+                onBuildHouse={handleBuildHouse}
+                onBuildCivic={handleBuildCivic}
+                onBuildDefense={handleBuildDefense}
+              />
+            )}
           </div>
 
           {/* Autonomous diplomacy messages */}
