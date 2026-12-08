@@ -1,7 +1,9 @@
 import { GAME_BALANCE } from '../config/balance';
 import type { GameState, Resources } from '../types/game';
 
-export type CivicId = 'mill' | 'bakery' | 'orchard' | 'dairy' | 'brewery' | 'inn' | 'church';
+export type CivicId =
+  | 'mill' | 'bakery' | 'orchard' | 'dairy' | 'brewery' | 'inn' | 'church'
+  | 'fletcher' | 'poleturner' | 'mercenary_camp';
 
 export interface CivicSpec {
   id: CivicId;
@@ -15,7 +17,9 @@ export interface CivicSpec {
   keepLevel: number;
 }
 
-export const CIVIC_IDS: CivicId[] = ['mill', 'bakery', 'orchard', 'dairy', 'brewery', 'inn', 'church'];
+export const CIVIC_IDS: CivicId[] = [
+  'mill', 'bakery', 'orchard', 'dairy', 'brewery', 'inn', 'church', 'fletcher', 'poleturner', 'mercenary_camp',
+];
 
 export const CIVIC_SPECS: Record<CivicId, CivicSpec> = {
   mill: {
@@ -59,6 +63,24 @@ export const CIVIC_SPECS: Record<CivicId, CivicSpec> = {
     desc: 'مكان للعبادة والسكينة يرفع الرضا.',
     effectText: '+10 شعبية',
     cost: { stone: 120, wood: 50, gold: 150 }, requires: [], needsFarm: false, keepLevel: 2,
+  },
+  fletcher: {
+    id: 'fletcher', name: 'صانع الأقواس والسهام', chain: 'الأسلحة',
+    desc: 'ورشة تصنع أقواساً وسهاماً من الخشب.',
+    effectText: '+2 سلاح/يوم (يستهلك 2 خشب)',
+    cost: { wood: 80, stone: 20, gold: 60 }, requires: [], needsFarm: false, keepLevel: 1,
+  },
+  poleturner: {
+    id: 'poleturner', name: 'صانع الرماح', chain: 'الأسلحة',
+    desc: 'نجّار يصنع رماحاً وأعمدة دروع.',
+    effectText: '+2 سلاح/يوم (يستهلك 2 خشب)',
+    cost: { wood: 80, stone: 20, gold: 60 }, requires: [], needsFarm: false, keepLevel: 1,
+  },
+  mercenary_camp: {
+    id: 'mercenary_camp', name: 'معسكر المرتزقة', chain: 'الجيش',
+    desc: 'خيمة قادة المرتزقة العرب: يُجنَّدون بالذهب فوراً.',
+    effectText: 'يفتح تجنيد 7 أنواع من المرتزقة',
+    cost: { wood: 90, stone: 60, gold: 140 }, requires: [], needsFarm: false, keepLevel: 2,
   },
 };
 
@@ -220,6 +242,28 @@ export function stepDailyPopularity(state: GameState, onChronicle?: (text: strin
   const tax = TAX_LEVELS.find((t) => t.level === p.taxLevel) ?? TAX_LEVELS[2];
   const goldDelta = pop * tax.goldPerCitizen;
   state.resources.gold = Math.max(0, state.resources.gold + goldDelta);
+
+  // Weapon workshops turn wood into spears/bows for the barracks
+  const inv = state.workshopInventory;
+  if (inv) {
+    for (const id of ['fletcher', 'poleturner'] as const) {
+      if (isCivicBuilt(state, id) && state.resources.wood >= 2) {
+        state.resources.wood -= 2;
+        inv.forgedWeapons += 2;
+      }
+    }
+  }
+  // Mercenary wages
+  const mercs = state.units.filter((u) => u.faction === 'player' && u.merc && u.hp > 0).length;
+  if (mercs > 0) {
+    const wages = mercs * 0.5;
+    if (state.resources.gold >= wages) state.resources.gold -= wages;
+    else {
+      state.resources.gold = 0;
+      state.morale = Math.max(0, state.morale - 2);
+      onChronicle?.('المرتزقة لم يتقاضوا أجورهم وبدأ التذمّر في صفوفهم!');
+    }
+  }
 
   if (isCivicBuilt(state, 'orchard')) state.resources.food += 3;
   if (isCivicBuilt(state, 'dairy')) state.resources.food += 3;

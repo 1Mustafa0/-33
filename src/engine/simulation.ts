@@ -8,6 +8,7 @@ import {
 import { soundEngine } from '../audio/soundEngine';
 import { getProductionModifiers, getTechBonuses, stepResearch } from './tech';
 import { regenerateReserves } from './reserves';
+import { hireMercenary, type MercId } from './mercenaries';
 import { stepDailyPopularity } from './civic';
 import {
   computeDailyEconomyBreakdown,
@@ -2932,4 +2933,11 @@ export function autoStaffNewFacility(state: GameState, structureId: string): voi
   const f = facilities.find((item) => item.id === structureId);
   if (f) target.workersAssigned = f.workers;
   state.ratesPerMin = computeRatesPerMin(state);
+}
+
+/** Hire a mercenary: spawns a player unit with the mercenary's stats. */
+export function hireMercenaryUnit(state: GameState, id: MercId): { ok: boolean; reason?: string } {
+  const res = hireMercenary(state, id, (cls, index) => spawnPlayerUnit(cls, state.unlockedTechs, index));
+  if (res.ok) state.ratesPerMin = computeRatesPerMin(state);
+  return res;
 }

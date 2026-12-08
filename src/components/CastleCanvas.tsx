@@ -51,6 +51,7 @@ import { TIERED_BUILDING_IDS, drawTieredBuilding } from './tieredBuildings';
 import { drawConstructionSite } from './buildingSites';
 import { drawCivicPlot } from './buildingsCivic';
 import { CIVIC_IDS, isCivicBuilt } from '../engine/civic';
+import { MERC_SPECS } from '../engine/mercenaries';
 import type {
   BattlefieldCorpse,
   CastleStructure,
@@ -7634,25 +7635,29 @@ function drawSimpleIsoUnit(
     if (u.unitClass === 'cavalry') {
       drawCavalryRider(ctx, pos.x, baseY, facing, moving, u.hitFlash, now);
     } else {
+      const mercLook = u.merc ? MERC_SPECS[u.merc] : null;
       drawSculptedHuman(ctx, {
         x: pos.x,
         y: baseY,
         facing,
-        tunic:
-          u.unitClass === 'engineer'
+        tunic: mercLook
+          ? mercLook.tunic
+          : u.unitClass === 'engineer'
             ? '#B45309'
             : u.unitClass === 'archer'
             ? '#1D4ED8'
             : VISUAL_PALETTE.playerBanner,
         trousers: u.unitClass === 'archer' ? '#3F2D1D' : '#334155',
-        hat:
-          u.unitClass === 'archer'
+        hat: mercLook
+          ? mercLook.hat
+          : u.unitClass === 'archer'
             ? '#2D6A4F'
             : u.unitClass === 'engineer'
             ? '#F3EAD8'
             : '#CBD5E1',
-        headgear:
-          u.unitClass === 'archer'
+        headgear: mercLook
+          ? 'turban'
+          : u.unitClass === 'archer'
             ? 'hood'
             : u.unitClass === 'engineer'
             ? 'turban'
@@ -7664,6 +7669,8 @@ function drawSimpleIsoUnit(
             ? 'bow_quiver'
             : u.unitClass === 'engineer'
             ? 'engineer_hammer'
+            : mercLook && u.merc !== 'slave'
+            ? 'scimitar_buckler'
             : 'spear_shield',
         hitFlash: u.hitFlash,
         attackPhase,

@@ -189,6 +189,114 @@ export function drawCivicBuilding(ctx: Ctx, id: CivicId, fp: SiteFootprint, now:
       barrel(ctx, gp(cx + 1.0, cy + 0.85).x, gp(cx + 1.0, cy + 0.85).y, 1.0);
       break;
     }
+    case 'fletcher': {
+      const shop = box(ctx, cx, cy - 0.1, 1.5, 1.2, 15, '#b08a5a', { tex: 'plank', seed: 7 });
+      doorOn(ctx, shop, 'L', 0.4, 0.26, 10, { color: '#3d2713' });
+      windowOn(ctx, shop, 'R', 0.5, 8, 0.2, 6, { lit: true });
+      gableRoof(ctx, cx, cy - 0.1, 1.5, 1.2, 15, 9, { kind: 'thatch', color: '#c3a35b' }, { axis: 'x', overhang: 0.09, gableColor: '#b08a5a', gableTex: 'plank' });
+      // bows on a rack + target
+      const r = gp(cx - 0.9, cy + 0.75);
+      ctx.strokeStyle = '#6a4724';
+      ctx.lineWidth = 1.6;
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.arc(r.x + i * 5, r.y - 8, 8, -1.2, 1.2);
+        ctx.stroke();
+      }
+      const t = gp(cx + 1.0, cy + 0.65);
+      ctx.fillStyle = '#e7d9b6';
+      ctx.beginPath();
+      ctx.arc(t.x, t.y - 11, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#b91c1c';
+      ctx.beginPath();
+      ctx.arc(t.x, t.y - 11, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'poleturner': {
+      const shed = box(ctx, cx, cy - 0.2, 1.5, 0.9, 14, '#9a7a4c', { tex: 'plank', seed: 9 });
+      doorOn(ctx, shed, 'L', 0.5, 0.35, 10, { color: '#3d2713', double: true });
+      gableRoof(ctx, cx, cy - 0.2, 1.5, 0.9, 14, 8, { kind: 'shingle', color: '#6b5a48' }, { axis: 'x', overhang: 0.09, gableColor: '#9a7a4c', gableTex: 'plank' });
+      // spear rack
+      const r = gp(cx - 0.5, cy + 0.65);
+      ctx.strokeStyle = '#7a5a33';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 5; i++) {
+        ctx.beginPath();
+        ctx.moveTo(r.x + i * 4, r.y);
+        ctx.lineTo(r.x + i * 4 + 3, r.y - 26);
+        ctx.stroke();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.moveTo(r.x + i * 4 + 3, r.y - 26);
+        ctx.lineTo(r.x + i * 4 + 5.5, r.y - 21);
+        ctx.lineTo(r.x + i * 4 + 0.5, r.y - 21);
+        ctx.closePath();
+        ctx.fill();
+      }
+      break;
+    }
+    case 'mercenary_camp': {
+      // Layered desert tents with pennants and a campfire
+      const tent = (tx: number, ty: number, w: number, hgt: number, col: string, stripe: string) => {
+        const left = gp(tx - w, ty + w);
+        const front = gp(tx + w, ty + w);
+        const right = gp(tx + w, ty - w);
+        const apex = gp(tx, ty, hgt);
+        const shade = (c: string, f: number) => {
+          const n = parseInt(c.slice(1), 16);
+          const ch = (v: number) => Math.max(0, Math.min(255, Math.round(v * f)));
+          return `rgb(${ch((n >> 16) & 255)},${ch((n >> 8) & 255)},${ch(n & 255)})`;
+        };
+        ctx.fillStyle = 'rgba(20,12,5,0.25)';
+        ctx.beginPath();
+        ctx.ellipse(front.x - 2, front.y - 1, w * 40, w * 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // left face
+        ctx.fillStyle = shade(col, 0.78);
+        ctx.beginPath();
+        ctx.moveTo(left.x, left.y);
+        ctx.lineTo(front.x, front.y);
+        ctx.lineTo(apex.x, apex.y);
+        ctx.closePath();
+        ctx.fill();
+        // right face
+        ctx.fillStyle = shade(col, 1.0);
+        ctx.beginPath();
+        ctx.moveTo(front.x, front.y);
+        ctx.lineTo(right.x, right.y);
+        ctx.lineTo(apex.x, apex.y);
+        ctx.closePath();
+        ctx.fill();
+        // stripe + dark door slit on the front edge
+        ctx.fillStyle = stripe;
+        ctx.beginPath();
+        ctx.moveTo(apex.x, apex.y);
+        ctx.lineTo(front.x - 5, front.y);
+        ctx.lineTo(front.x + 5, front.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(30,18,8,0.75)';
+        ctx.beginPath();
+        ctx.moveTo(front.x, front.y);
+        ctx.lineTo(front.x - 3, front.y);
+        ctx.lineTo(front.x, front.y - hgt * 0.45);
+        ctx.lineTo(front.x + 3, front.y);
+        ctx.closePath();
+        ctx.fill();
+        flag(ctx, apex.x, apex.y, 12, '#e0a526', now, 9);
+      };
+      tent(cx - 0.7, cy - 0.35, 0.55, 36, '#d9c8a0', '#9b2f2f');
+      tent(cx + 0.9, cy - 0.3, 0.45, 30, '#cfb98a', '#1f6f6b');
+      tent(cx + 0.1, cy + 0.45, 0.4, 26, '#e1d2ad', '#b68a2d');
+      const fire = gp(cx - 0.9, cy + 0.65);
+      ctx.fillStyle = 'rgba(255,170,60,0.9)';
+      ctx.beginPath();
+      ctx.ellipse(fire.x, fire.y - 3, 3.2, 5 + Math.sin(now * 0.02) * 1, 0, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
     case 'church': {
       const nave = box(ctx, cx, cy + 0.15, 2.3, 1.5, 24, '#d9d3c3', { tex: 'ashlar', seed: 10, block: 0.4 });
       doorOn(ctx, nave, 'L', 0.5, 0.2, 15, { arch: true, color: '#4a2f19', double: true, step: true });

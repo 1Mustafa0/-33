@@ -113,6 +113,8 @@ export interface UnitEntity {
   hitFlash: number;
   garrisonSlotId?: string;
   kingdomId?: string;
+  /** Hired Arab mercenary type (paid in gold, no citizens needed). */
+  merc?: import('../engine/mercenaries').MercId;
 }
 
 export interface ProjectileEntity {
