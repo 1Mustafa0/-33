@@ -197,7 +197,7 @@ export const BuildMenu: React.FC<Props> = ({
         </button>
       </div>
 
-      <div className="shrink-0 px-3 pt-2 pb-1.5 flex gap-1.5 overflow-x-auto">
+      <div className="shrink-0 px-3 pt-2 pb-1.5 flex flex-wrap gap-1.5">
         {CATEGORIES.map((c) => (
           <button
             key={c.id}
@@ -214,28 +214,30 @@ export const BuildMenu: React.FC<Props> = ({
         ))}
       </div>
 
-      <div className="px-3 pb-3 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+      <div className="px-3 pb-3 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
         {cards.map((c) => (
-          <div key={c.key} className="rounded-lg border border-[#D4A359]/20 bg-[#1A1612] p-2.5 flex gap-2.5">
-            <ArtIcon kind={c.art} size={56} muted={c.tone === 'locked'} className="self-start" />
-            <div className="flex flex-col gap-1.5 min-w-0 flex-1">
-            <div className="flex items-start justify-between gap-2">
-              <span className="text-sm font-semibold text-[#FFF8EB]">{c.title}</span>
-              <span className={`text-[11px] shrink-0 ${toneClass(c.tone)}`}>{c.status}</span>
+          <div key={c.key} className="min-w-0 rounded-lg border border-[#D4A359]/20 bg-[#1A1612] p-2.5 flex flex-col gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <ArtIcon kind={c.art} size={52} muted={c.tone === 'locked'} className="shrink-0" />
+              <div className="min-w-0 flex flex-col gap-1">
+                <span className="text-sm font-semibold text-[#FFF8EB] leading-tight break-words">{c.title}</span>
+                <span className={`self-start text-[11px] leading-snug px-1.5 py-0.5 rounded bg-black/30 ${toneClass(c.tone)}`}>
+                  {c.status}
+                </span>
+              </div>
             </div>
             <div className="text-[11px] text-[#B6A993] font-num">{costText(c.cost) || 'مجاني'}</div>
             <button
               type="button"
               disabled={c.disabled}
               onClick={c.action}
-              className="self-start px-3 py-1 rounded bg-[#D4A359] hover:bg-[#E2B46C] disabled:opacity-40 text-[#12100E] text-xs font-bold cursor-pointer disabled:cursor-not-allowed"
+              className="w-full py-1.5 rounded bg-[#D4A359] hover:bg-[#E2B46C] disabled:opacity-40 text-[#12100E] text-xs font-bold cursor-pointer disabled:cursor-not-allowed"
             >
               {c.actionLabel}
             </button>
-            </div>
           </div>
         ))}
-        {cards.length === 0 && <div className="text-xs text-[#9D907B] py-4 text-center">لا يوجد ما يُبنى هنا.</div>}
+        {cards.length === 0 && <div className="text-xs text-[#9D907B] py-4 text-center col-span-full">لا يوجد ما يُبنى هنا.</div>}
       </div>
       {msg && <div className="px-4 pb-2 text-[11px] text-[#9CC7FF]">{msg}</div>}
     </div>

@@ -263,6 +263,225 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
     tradeExpectedOut >= 1 &&
     state.resources[tradeGive] >= tradeAmount;
 
+  // Population, housing and succession: shown in the population tab and on family buildings only
+  const familiesPanel = (
+              /* Families Split, Housing Equation & Population Growth/Mortality Ledger */
+              <div className="flex flex-col gap-3">
+                {/* Housing Equation Card */}
+                <div
+                  className={`p-3 rounded-xl border flex flex-col gap-2 ${
+                    housingSummary.needsNewHouse
+                      ? 'bg-[#3B1907]/70 border-[#F59E0B]/50'
+                      : 'command-card-surface border-[#D4A359]/20'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#E2B46C]">
+                      <Home className="w-3.5 h-3.5" />
+                      <span>معادلة البيوت والإيواء</span>
+                    </div>
+                    <span className="font-num text-[11px] text-[#C8BCA8]">
+                      {housingSummary.builtHouses}/{housingSummary.housesRequired} بيت
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-[11px] font-num">
+                    <span className="text-[#D8CEBE]">
+                      ⌈{housingSummary.commonerPopulation} ÷ {housingSummary.membersPerHouse}⌉ ={' '}
+                      <strong className="text-[#FFF8EB]">{housingSummary.housesRequired}</strong>{' '}
+                      بيتاً
+                    </span>
+                    <span
+                      className={`font-bold ${
+                        housingSummary.needsNewHouse ? 'text-[#FCD34D]' : 'text-[#6EE7B7]'
+                      }`}
+                    >
+                      سعة {housingSummary.housingCapacity} فرد
+                    </span>
+                  </div>
+
+                  {housingSummary.needsNewHouse ? (
+                    <div className="flex items-start gap-1.5 text-[11px] text-[#FDE68A] leading-relaxed">
+                      <AlertTriangle className="w-3.5 h-3.5 text-[#F59E0B] shrink-0 mt-0.5" />
+                      <span>
+                        احتياج لبناء{' '}
+                        <strong className="font-num text-[#FFF8EB]">
+                          {housingSummary.housingDeficit}
+                        </strong>{' '}
+                        {housingSummary.housingDeficit === 1 ? 'بيت' : 'بيوت'} لإيواء{' '}
+                        <strong className="font-num text-[#FFF8EB]">
+                          {housingSummary.unhousedCitizens}
+                        </strong>{' '}
+                        من الرعية بلا مأوى.
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-[#6EE7B7]">
+                      جميع عائلات الرعية مأواة ({housingSummary.occupancyPct}% إشغال · حد البيت التالي{' '}
+                      {housingSummary.nextHouseThresholdPop} فرداً).
+                    </div>
+                  )}
+
+                </div>
+
+                {/* Growth & Mortality Equations */}
+                <div className="py-2.5 border-y border-[#D4A359]/15 flex flex-col gap-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="flex items-center gap-1.5 font-semibold text-[#E2B46C]">
+                      <HeartPulse className="w-3.5 h-3.5" />
+                      <span>معادلة النمو والوفيات اليومية</span>
+                    </span>
+                    <span
+                      dir="ltr"
+                      className={`font-num text-[11px] font-bold ${
+                        popDynamics.netDailyChange >= 0 ? 'text-[#6EE7B7]' : 'text-[#FCA5A5]'
+                      }`}
+                    >
+                      {popDynamics.netDailyChange >= 0
+                        ? `+${popDynamics.netDailyChange}`
+                        : popDynamics.netDailyChange}
+                      /يوم
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-[11px] font-num">
+                    <div className="p-2 rounded-lg bg-[#191511] border border-[#2D9D6A]/30">
+                      <div className="text-[#A89B86]">النمو السكاني</div>
+                      <div dir="ltr" className="text-right font-bold text-[#6EE7B7]">
+                        +{popDynamics.dailyBirthRate} / يوم
+                      </div>
+                      <div className="text-[10px] text-[#9D907B] mt-0.5 leading-tight">
+                        غذاء ×{popDynamics.growthFactors.nutritionFactor} · سكن ×
+                        {popDynamics.growthFactors.housingFactor} · معنويات ×
+                        {popDynamics.growthFactors.moraleFactor}
+                      </div>
+                    </div>
+                    <div className="p-2 rounded-lg bg-[#191511] border border-[#EF4444]/30">
+                      <div className="text-[#A89B86]">الوفيات اليومية</div>
+                      <div dir="ltr" className="text-right font-bold text-[#FCA5A5]">
+                        -{popDynamics.dailyDeathRate} / يوم
+                      </div>
+                      <div className="text-[10px] text-[#9D907B] mt-0.5 leading-tight">
+                        طبيعي {popDynamics.mortalityFactors.naturalDeaths} · عراء{' '}
+                        {popDynamics.mortalityFactors.exposureDeaths}
+                        {popDynamics.mortalityFactors.famineDeaths > 0
+                          ? ` · مجاعة ${popDynamics.mortalityFactors.famineDeaths}`
+                          : ''}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between text-[10px] font-num text-[#B6A993]">
+                    <span>
+                      المواليد <strong className="text-[#6EE7B7]">{popDynamics.totalBirths}</strong>{' '}
+                      (أمس +{popDynamics.lastDayBirths})
+                    </span>
+                    <span>
+                      الوفيات <strong className="text-[#FCA5A5]">{popDynamics.totalDeaths}</strong>{' '}
+                      (أمس -{popDynamics.lastDayDeaths})
+                    </span>
+                  </div>
+                </div>
+
+                {/* Families Split List */}
+                <div className="flex flex-col gap-2">
+                  <div className="ctl-seg ctl-seg-fill" role="group" aria-label="تصفية العائلات">
+                    <button
+                      type="button"
+                      onClick={() => setFamilyViewFilter('all')}
+                      aria-pressed={familyViewFilter === 'all'}
+                      className={`ctl-seg-item ${familyViewFilter === 'all' ? 'is-active' : ''}`}
+                    >
+                      الكل ({housingSummary.totalPopulationWithRoyals})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFamilyViewFilter('royal')}
+                      aria-pressed={familyViewFilter === 'royal'}
+                      className={`ctl-seg-item ${familyViewFilter === 'royal' ? 'is-active' : ''}`}
+                    >
+                      الحاكمة ({housingSummary.royalFamilyCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFamilyViewFilter('citizens')}
+                      aria-pressed={familyViewFilter === 'citizens'}
+                      className={`ctl-seg-item ${familyViewFilter === 'citizens' ? 'is-active' : ''}`}
+                    >
+                      الرعية ({(state.citizenFamilies ?? []).length})
+                    </button>
+                  </div>
+
+                  {(familyViewFilter === 'all' || familyViewFilter === 'royal') && (
+                    <div className="flex flex-col gap-1">
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#F3D28C]">
+                        <Crown className="w-3 h-3" />
+                        <span>العائلة الحاكمة (القصبة الملكية)</span>
+                      </div>
+                      <div className="divide-y divide-[#D4A359]/10">
+                        {(state.royalFamily ?? []).map((member) => (
+                          <div
+                            key={member.id}
+                            className="flex items-center justify-between text-[11px] py-1"
+                          >
+                            <div className="min-w-0">
+                              <span className="text-[#FFF8EB] font-medium">{member.name}</span>
+                              <span className="text-[10px] text-[#A89B86] mr-1.5">
+                                · {member.title}
+                              </span>
+                            </div>
+                            <span className="font-num text-[10px] text-[#E2B46C] shrink-0">
+                              {member.age} عاماً
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {(familyViewFilter === 'all' || familyViewFilter === 'citizens') && (
+                    <div className="flex flex-col gap-1 max-h-52 overflow-y-auto pl-1">
+                      <div className="text-[11px] font-semibold text-[#E2B46C]">
+                        عائلات الرعية ({housingSummary.commonerPopulation} فرداً)
+                      </div>
+                      <div className="flex flex-col divide-y divide-[#D4A359]/10">
+                        {(state.citizenFamilies ?? []).map((fam) => (
+                          <button
+                            key={fam.id}
+                            type="button"
+                            onClick={() => {
+                              if (fam.assignedHouseIndex) {
+                                onSelectStructure(`house_${fam.assignedHouseIndex}`);
+                              }
+                            }}
+                            className="ctl-focus w-full text-right flex items-center justify-between text-[11px] py-1.5 px-1.5 hover:bg-[#241D17] rounded-lg cursor-pointer transition-colors"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-[#FFF8EB] font-medium truncate">
+                                {fam.surname}{' '}
+                                <span className="text-[10px] text-[#9D907B]">· {fam.trade}</span>
+                              </div>
+                              <div className="text-[10px] font-num text-[#A89B86]">
+                                {fam.members} أفراد ({fam.adults} بالغ · {fam.children} طفل ·{' '}
+                                {fam.elders} كبير)
+                              </div>
+                            </div>
+                            <span
+                              className={`font-num text-[10px] shrink-0 mr-2 ${
+                                fam.assignedHouseIndex ? 'text-[#6EE7B7]' : 'text-[#FCD34D]'
+                              }`}
+                            >
+                              {fam.assignedHouseIndex ? `بيت #${fam.assignedHouseIndex}` : 'بلا مأوى'}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+  );
+
   return (
     <aside className="command-panel-surface pointer-events-auto absolute inset-x-2 bottom-2 max-h-[60%] md:inset-auto md:static md:w-[332px] xl:w-[360px] md:h-full md:max-h-none md:shrink-0 z-30 md:z-10 rounded-xl md:rounded-none border border-[#D4A359]/30 md:border-0 md:border-r md:border-[#D4A359]/22 flex flex-col overflow-hidden">
       {/* Royal Command Title Strip */}
@@ -1006,223 +1225,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
               )}
             </div>
 
-            {(
-              /* Families Split, Housing Equation & Population Growth/Mortality Ledger */
-              <div className="flex flex-col gap-3">
-                {/* Housing Equation Card */}
-                <div
-                  className={`p-3 rounded-xl border flex flex-col gap-2 ${
-                    housingSummary.needsNewHouse
-                      ? 'bg-[#3B1907]/70 border-[#F59E0B]/50'
-                      : 'command-card-surface border-[#D4A359]/20'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#E2B46C]">
-                      <Home className="w-3.5 h-3.5" />
-                      <span>معادلة البيوت والإيواء</span>
-                    </div>
-                    <span className="font-num text-[11px] text-[#C8BCA8]">
-                      {housingSummary.builtHouses}/{housingSummary.housesRequired} بيت
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between text-[11px] font-num">
-                    <span className="text-[#D8CEBE]">
-                      ⌈{housingSummary.commonerPopulation} ÷ {housingSummary.membersPerHouse}⌉ ={' '}
-                      <strong className="text-[#FFF8EB]">{housingSummary.housesRequired}</strong>{' '}
-                      بيتاً
-                    </span>
-                    <span
-                      className={`font-bold ${
-                        housingSummary.needsNewHouse ? 'text-[#FCD34D]' : 'text-[#6EE7B7]'
-                      }`}
-                    >
-                      سعة {housingSummary.housingCapacity} فرد
-                    </span>
-                  </div>
-
-                  {housingSummary.needsNewHouse ? (
-                    <div className="flex items-start gap-1.5 text-[11px] text-[#FDE68A] leading-relaxed">
-                      <AlertTriangle className="w-3.5 h-3.5 text-[#F59E0B] shrink-0 mt-0.5" />
-                      <span>
-                        احتياج لبناء{' '}
-                        <strong className="font-num text-[#FFF8EB]">
-                          {housingSummary.housingDeficit}
-                        </strong>{' '}
-                        {housingSummary.housingDeficit === 1 ? 'بيت' : 'بيوت'} لإيواء{' '}
-                        <strong className="font-num text-[#FFF8EB]">
-                          {housingSummary.unhousedCitizens}
-                        </strong>{' '}
-                        من الرعية بلا مأوى.
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="text-[11px] text-[#6EE7B7]">
-                      جميع عائلات الرعية مأواة ({housingSummary.occupancyPct}% إشغال · حد البيت التالي{' '}
-                      {housingSummary.nextHouseThresholdPop} فرداً).
-                    </div>
-                  )}
-
-                </div>
-
-                {/* Growth & Mortality Equations */}
-                <div className="py-2.5 border-y border-[#D4A359]/15 flex flex-col gap-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="flex items-center gap-1.5 font-semibold text-[#E2B46C]">
-                      <HeartPulse className="w-3.5 h-3.5" />
-                      <span>معادلة النمو والوفيات اليومية</span>
-                    </span>
-                    <span
-                      dir="ltr"
-                      className={`font-num text-[11px] font-bold ${
-                        popDynamics.netDailyChange >= 0 ? 'text-[#6EE7B7]' : 'text-[#FCA5A5]'
-                      }`}
-                    >
-                      {popDynamics.netDailyChange >= 0
-                        ? `+${popDynamics.netDailyChange}`
-                        : popDynamics.netDailyChange}
-                      /يوم
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 text-[11px] font-num">
-                    <div className="p-2 rounded-lg bg-[#191511] border border-[#2D9D6A]/30">
-                      <div className="text-[#A89B86]">النمو السكاني</div>
-                      <div dir="ltr" className="text-right font-bold text-[#6EE7B7]">
-                        +{popDynamics.dailyBirthRate} / يوم
-                      </div>
-                      <div className="text-[10px] text-[#9D907B] mt-0.5 leading-tight">
-                        غذاء ×{popDynamics.growthFactors.nutritionFactor} · سكن ×
-                        {popDynamics.growthFactors.housingFactor} · معنويات ×
-                        {popDynamics.growthFactors.moraleFactor}
-                      </div>
-                    </div>
-                    <div className="p-2 rounded-lg bg-[#191511] border border-[#EF4444]/30">
-                      <div className="text-[#A89B86]">الوفيات اليومية</div>
-                      <div dir="ltr" className="text-right font-bold text-[#FCA5A5]">
-                        -{popDynamics.dailyDeathRate} / يوم
-                      </div>
-                      <div className="text-[10px] text-[#9D907B] mt-0.5 leading-tight">
-                        طبيعي {popDynamics.mortalityFactors.naturalDeaths} · عراء{' '}
-                        {popDynamics.mortalityFactors.exposureDeaths}
-                        {popDynamics.mortalityFactors.famineDeaths > 0
-                          ? ` · مجاعة ${popDynamics.mortalityFactors.famineDeaths}`
-                          : ''}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between text-[10px] font-num text-[#B6A993]">
-                    <span>
-                      المواليد <strong className="text-[#6EE7B7]">{popDynamics.totalBirths}</strong>{' '}
-                      (أمس +{popDynamics.lastDayBirths})
-                    </span>
-                    <span>
-                      الوفيات <strong className="text-[#FCA5A5]">{popDynamics.totalDeaths}</strong>{' '}
-                      (أمس -{popDynamics.lastDayDeaths})
-                    </span>
-                  </div>
-                </div>
-
-                {/* Families Split List */}
-                <div className="flex flex-col gap-2">
-                  <div className="ctl-seg ctl-seg-fill" role="group" aria-label="تصفية العائلات">
-                    <button
-                      type="button"
-                      onClick={() => setFamilyViewFilter('all')}
-                      aria-pressed={familyViewFilter === 'all'}
-                      className={`ctl-seg-item ${familyViewFilter === 'all' ? 'is-active' : ''}`}
-                    >
-                      الكل ({housingSummary.totalPopulationWithRoyals})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFamilyViewFilter('royal')}
-                      aria-pressed={familyViewFilter === 'royal'}
-                      className={`ctl-seg-item ${familyViewFilter === 'royal' ? 'is-active' : ''}`}
-                    >
-                      الحاكمة ({housingSummary.royalFamilyCount})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFamilyViewFilter('citizens')}
-                      aria-pressed={familyViewFilter === 'citizens'}
-                      className={`ctl-seg-item ${familyViewFilter === 'citizens' ? 'is-active' : ''}`}
-                    >
-                      الرعية ({(state.citizenFamilies ?? []).length})
-                    </button>
-                  </div>
-
-                  {(familyViewFilter === 'all' || familyViewFilter === 'royal') && (
-                    <div className="flex flex-col gap-1">
-                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#F3D28C]">
-                        <Crown className="w-3 h-3" />
-                        <span>العائلة الحاكمة (القصبة الملكية)</span>
-                      </div>
-                      <div className="divide-y divide-[#D4A359]/10">
-                        {(state.royalFamily ?? []).map((member) => (
-                          <div
-                            key={member.id}
-                            className="flex items-center justify-between text-[11px] py-1"
-                          >
-                            <div className="min-w-0">
-                              <span className="text-[#FFF8EB] font-medium">{member.name}</span>
-                              <span className="text-[10px] text-[#A89B86] mr-1.5">
-                                · {member.title}
-                              </span>
-                            </div>
-                            <span className="font-num text-[10px] text-[#E2B46C] shrink-0">
-                              {member.age} عاماً
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {(familyViewFilter === 'all' || familyViewFilter === 'citizens') && (
-                    <div className="flex flex-col gap-1 max-h-52 overflow-y-auto pl-1">
-                      <div className="text-[11px] font-semibold text-[#E2B46C]">
-                        عائلات الرعية ({housingSummary.commonerPopulation} فرداً)
-                      </div>
-                      <div className="flex flex-col divide-y divide-[#D4A359]/10">
-                        {(state.citizenFamilies ?? []).map((fam) => (
-                          <button
-                            key={fam.id}
-                            type="button"
-                            onClick={() => {
-                              if (fam.assignedHouseIndex) {
-                                onSelectStructure(`house_${fam.assignedHouseIndex}`);
-                              }
-                            }}
-                            className="ctl-focus w-full text-right flex items-center justify-between text-[11px] py-1.5 px-1.5 hover:bg-[#241D17] rounded-lg cursor-pointer transition-colors"
-                          >
-                            <div className="min-w-0">
-                              <div className="text-[#FFF8EB] font-medium truncate">
-                                {fam.surname}{' '}
-                                <span className="text-[10px] text-[#9D907B]">· {fam.trade}</span>
-                              </div>
-                              <div className="text-[10px] font-num text-[#A89B86]">
-                                {fam.members} أفراد ({fam.adults} بالغ · {fam.children} طفل ·{' '}
-                                {fam.elders} كبير)
-                              </div>
-                            </div>
-                            <span
-                              className={`font-num text-[10px] shrink-0 mr-2 ${
-                                fam.assignedHouseIndex ? 'text-[#6EE7B7]' : 'text-[#FCD34D]'
-                              }`}
-                            >
-                              {fam.assignedHouseIndex ? `بيت #${fam.assignedHouseIndex}` : 'بلا مأوى'}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
+            {activeTab === 'structure' && selectedStruct?.id.startsWith('house') && familiesPanel}
           </>
         )}
 
@@ -1558,6 +1561,8 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
         {activeTab === 'folk' && (
           <CivicPanel state={state} onSetTax={onSetTax} />
         )}
+
+        {activeTab === 'folk' && familiesPanel}
 
         {activeTab === 'trade' && (
           <div className="flex flex-col gap-3.5">
