@@ -30,6 +30,7 @@ export function caravanIntroElapsed(
   now: number
 ): number | null {
   if (!keep || keep.material !== 'wood' || day > 1) return null;
+  if (isDevMode()) return null;
   if (!ref.current || ref.current.seed !== seed) {
     ref.current = { seed, start: now, skipped: false };
   }
@@ -37,6 +38,15 @@ export function caravanIntroElapsed(
   if (cur.skipped) return null;
   const t = now - cur.start;
   return t < CARAVAN_INTRO_MS ? t : null;
+}
+
+/** Test mode: the page opened with ?dev=1 */
+export function isDevMode(): boolean {
+  try {
+    return typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('dev') === '1';
+  } catch {
+    return false;
+  }
 }
 
 /** Where the caravan is on the grid at time t (ms into the opening) */

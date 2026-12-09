@@ -55,6 +55,10 @@ import { getProductionModifiers, startResearch } from './engine/tech';
 import { pendingEvents, resolveDiploEvent } from './engine/diplomacy';
 import { getBuildRequirement, housesAllowedForKeep } from './engine/castleLevels';
 import { DiplomacyInbox } from './components/DiplomacyInbox';
+import { isDevMode } from './components/caravanIntro';
+
+/** Stock given in test mode (?dev=1) so every building can be tried */
+const DEV_RESOURCES = { food: 3000, wood: 5000, stone: 5000, iron: 1000, gold: 1000 } as const;
 import { BuildMenu } from './components/BuildMenu';
 import { STAGE1_BLUEPRINTS, applyPlacedOrigins, isFreePlaceable } from './config/architecture';
 import { isoGridToSimPoint } from './engine/isoGrid';
@@ -253,6 +257,7 @@ export default function App() {
         : ((Math.random() * 1e9) | 0) + 1;
     const fresh = createInitialGameState(difficulty, seed, 'caravan');
     fresh.phase = 'PLAYING';
+    if (isDevMode()) fresh.resources = { ...DEV_RESOURCES };
     stateRef.current = fresh;
     setResourceFilter(null);
     soundEngine.playFanfare();
@@ -267,6 +272,7 @@ export default function App() {
         : ((Math.random() * 1e9) | 0) + 1;
     const fresh = createInitialGameState(stateRef.current.difficulty, seed, 'caravan');
     fresh.phase = 'PLAYING';
+    if (isDevMode()) fresh.resources = { ...DEV_RESOURCES };
     if (keepWorldView) {
       fresh.activeView = prevView;
     }
