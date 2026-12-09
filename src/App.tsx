@@ -114,7 +114,7 @@ export default function App() {
   const stateRef = useRef<GameState>(createInitialGameState('normal'));
   const [, setTickVersion] = useState(0);
   const [muted, setMuted] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<DrawerTab>('structure');
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>('folk');
   const [buildMenuOpen, setBuildMenuOpen] = useState(false);
   const [drawerCollapsed, setDrawerCollapsed] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
@@ -292,7 +292,7 @@ export default function App() {
         return;
       }
       if (structureId) {
-        setDrawerTab('structure');
+        setDrawerTab('folk');
         if (typeof window === 'undefined' || window.innerWidth >= 768) {
           setDrawerCollapsed(false);
         }
@@ -432,7 +432,7 @@ export default function App() {
       return;
     }
     s.selectedStructureId = `house_${res.builtHouses}`;
-    setDrawerTab('structure');
+    setDrawerTab('folk');
     if (typeof window === 'undefined' || window.innerWidth >= 768) {
       setDrawerCollapsed(false);
     }

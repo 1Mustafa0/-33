@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Hammer,
   Users,
@@ -73,7 +74,7 @@ interface CommandDrawerProps {
   onChangeTab: (tab: DrawerTab) => void;
   collapsed: boolean;
   onToggleCollapsed: () => void;
-  onSelectStructure: (structureId: string) => void;
+  onSelectStructure: (structureId: string | null) => void;
   onBuildOrUpgrade: (structureId: string) => void;
   onDemolishStructure: (structureId: string) => void;
   onBuildHouse: () => void;
@@ -529,7 +530,6 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
           {(
             [
               ...(activeTab === 'barracks' ? [['barracks', 'الثكنات', Users] as const] : []),
-              ['structure', 'التحصين', Hammer] as const,
               ['folk', 'الرعية', Heart] as const,
               ['ai', 'الذكاء', Brain] as const,
               ['trade', 'التجارة', ArrowLeftRight] as const,
@@ -555,7 +555,23 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
 
       {/* Scrollable Body */}
       <div ref={drawerBodyRef} className="flex-1 overflow-y-auto p-3.5 flex flex-col gap-3.5">
-        {activeTab === 'structure' && (
+        {selectedStruct &&
+          createPortal(
+          <div
+            dir="rtl"
+            className="fixed z-40 right-3 top-40 w-[min(380px,calc(100vw-1.5rem))] max-h-[calc(100vh-11rem)] overflow-y-auto rounded-2xl border border-[#D4A359]/35 bg-[#15110D]/95 shadow-2xl p-3 flex flex-col gap-3.5"
+          >
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-[#A89B86]">تفاصيل المبنى</span>
+            <button
+              type="button"
+              onClick={() => onSelectStructure(null)}
+              className="w-7 h-7 rounded-lg border border-[#D4A359]/30 text-[#E2B46C] hover:bg-[#D4A359]/10 text-sm"
+              aria-label="إغلاق"
+            >
+              ✕
+            </button>
+          </div>
           <>
             {/* Focused Building / Depot / House / Overview Card */}
             <div className="command-card-surface rounded-xl border border-[#D4A359]/22 p-3.5">
@@ -1286,8 +1302,10 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
               )}
             </div>
 
-            {activeTab === 'structure' && selectedStruct?.id.startsWith('house') && familiesPanel}
+            {selectedStruct?.id.startsWith('house') && familiesPanel}
           </>
+          </div>,
+          document.body
         )}
 
         {activeTab === 'barracks' && (
