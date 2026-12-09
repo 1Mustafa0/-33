@@ -96,3 +96,20 @@ console.log('PLACEMENT_TERRAIN_PASS');
   assert.equal(footprintTerrainCheck(grid('fertile') as any, 'farm_1', o).valid, true, 'farm on fertile land');
 }
 console.log('PLACEMENT_RESOURCE_GROUND_PASS');
+
+// Workers follow their workshop when it is placed somewhere else
+{
+  const { relocateFacilityCivilians } = await import('../src/engine/simulation');
+  const { createInitialCivilians } = await import('../src/engine/simulation');
+  const world = createInitialGameState('normal', 779, 'frontier');
+  world.civilians = createInitialCivilians();
+  const farmWorker = world.civilians.find((c) => c.facilityId === 'farm_1')!;
+  assert.ok(farmWorker.anchorOffset, 'farm worker has an offset from the farm');
+  world.placements = { farm_1: { gx: 2, gy: 2 } };
+  relocateFacilityCivilians(world);
+  const bp = STAGE1_BLUEPRINTS.farm_1;
+  assert.equal(farmWorker.gx, bp.anchorGx + farmWorker.anchorOffset!.dx, 'worker moved with the farm');
+  assert.equal(farmWorker.gy, bp.anchorGy + farmWorker.anchorOffset!.dy, 'worker moved with the farm (y)');
+  applyPlacedOrigins({});
+}
+console.log('PLACEMENT_WORKERS_PASS');

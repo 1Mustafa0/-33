@@ -90,6 +90,7 @@ import {
   hireMercenaryUnit,
   buildDefenseWork,
   spendResources,
+  relocateFacilityCivilians,
   stanceFromRelation,
   stepGameSimulation,
   uid,
@@ -384,6 +385,7 @@ export default function App() {
     s.resources = spendResources(s.resources, cost);
     s.placements = { ...(s.placements ?? {}), [placingId]: { gx: origin.minGx, gy: origin.minGy } };
     applyPlacedOrigins(s.placements);
+    relocateFacilityCivilians(s);
     const bp = STAGE1_BLUEPRINTS[placingId];
     const pt = isoGridToSimPoint(bp.anchorGx, bp.anchorGy);
     target.x = pt.x;
@@ -410,6 +412,7 @@ export default function App() {
     target.workersAssigned = 0;
     if (s.placements) delete s.placements[structureId];
     applyPlacedOrigins(s.placements);
+    relocateFacilityCivilians(s);
     if (s.selectedStructureId === structureId) s.selectedStructureId = null;
     addChronicle(s, 'economy', `تم هدم ${target.name} واسترداد نصف تكلفته الأساسية.`);
     forceSyncUI();

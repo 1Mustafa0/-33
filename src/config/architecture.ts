@@ -581,6 +581,14 @@ export function defaultOriginOf(id: string): { minGx: number; minGy: number } | 
   return DEFAULT_ORIGINS[id] ?? null;
 }
 
+/** Anchor as authored (the centre of the footprint at its default origin). */
+export function defaultAnchorOf(id: string): { gx: number; gy: number } | null {
+  const o = DEFAULT_ORIGINS[id];
+  const bp = STAGE1_BLUEPRINTS[id];
+  if (!o || !bp) return null;
+  return { gx: o.minGx + bp.w * 0.5, gy: o.minGy + bp.h * 0.5 };
+}
+
 /**
  * Moves the free-placeable blueprints to the origins the player chose. Unplaced
  * ones keep their authored origin (they are not drawn until placed).

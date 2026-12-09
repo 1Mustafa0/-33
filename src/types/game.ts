@@ -246,6 +246,8 @@ export interface CivilianEntity {
   maxHp: number;
   state: CivilianState;
   facilityId?: string;
+  /** Offset from the facility's anchor, so the worker follows the building when it moves. */
+  anchorOffset?: { dx: number; dy: number };
   outsideWalls: boolean;
   tunic: string;
   hat: string;

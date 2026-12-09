@@ -1283,6 +1283,8 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
           }
         }
 
+        // A worker whose workshop is not built has nothing to work at
+        if (civ.facilityId && !state.structures.some((st) => st.id === civ.facilityId && st.built)) continue;
         if (!isGridVisible(civ.gx, civ.gy)) continue;
 
         const running = civ.state === 'fleeing' && Math.hypot(civ.vx, civ.vy) > 0.1;

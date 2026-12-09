@@ -12,6 +12,7 @@ import { hireMercenary, type MercId } from './mercenaries';
 import { stepDailyPopularity } from './civic';
 import { stepDiplomacyEvents } from './diplomacy';
 import { housesAllowedForKeep } from './castleLevels';
+import { applyPlacedOrigins, defaultAnchorOf, STAGE1_BLUEPRINTS } from '../config/architecture';
 import { buildDefense, enemySpeedFactor, stepGateDefenses, type DefenseId } from './defenses';
 import {
   computeDailyEconomyBreakdown,
@@ -910,7 +911,9 @@ export function createInitialCivilians(): CivilianEntity[] {
     },
   ];
 
-  return defs.map((d) => ({
+  return defs.map((d) => {
+    const anchor = d.facilityId ? defaultAnchorOf(d.facilityId) : null;
+    return {
     id: d.id,
     role: d.role,
     label: d.label,
@@ -918,6 +921,7 @@ export function createInitialCivilians(): CivilianEntity[] {
     gy: d.gy,
     homeGx: d.gx,
     homeGy: d.gy,
+    anchorOffset: anchor ? { dx: d.gx - anchor.gx, dy: d.gy - anchor.gy } : undefined,
     vx: 0,
     vy: 0,
     hp: 40,
@@ -932,7 +936,29 @@ export function createInitialCivilians(): CivilianEntity[] {
     cargo: d.cargo,
     hitFlash: 0,
     panicSeed: d.seed,
-  }));
+    };
+  });
+}
+
+/**
+ * Moves workers with a building to that building's current anchor, so a
+ * relocated workshop keeps its crew. Cheap; safe to call every tick.
+ */
+export function relocateFacilityCivilians(state: GameState): void {
+  applyPlacedOrigins(state.placements);
+  for (const c of state.civilians ?? []) {
+    if (!c.facilityId || !c.anchorOffset) continue;
+    const bp = STAGE1_BLUEPRINTS[c.facilityId];
+    if (!bp) continue;
+    const homeGx = bp.anchorGx + c.anchorOffset.dx;
+    const homeGy = bp.anchorGy + c.anchorOffset.dy;
+    c.homeGx = homeGx;
+    c.homeGy = homeGy;
+    if (c.state === 'working') {
+      c.gx = homeGx;
+      c.gy = homeGy;
+    }
+  }
 }
 
 export function ensurePopulationState(state: GameState): void {
@@ -1866,6 +1892,7 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
     }
   }
 
+  relocateFacilityCivilians(state);
   // Update Civilians Evacuation / Peacetime Work BEFORE enemy targeting
   const raidImminent = state.expeditions.some(
     (e) => e.kind === 'enemy_raid' && (1 - e.progress) * e.durationSec <= 4.5
