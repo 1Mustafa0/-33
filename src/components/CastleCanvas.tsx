@@ -960,6 +960,9 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       );
       // Nobody but the caravan is on the land while it walks in
       const peopleHidden = introT !== null && introT < CARAVAN_WALK_MS;
+      // Before the stone castle there are no walls, no strolls and no porters unless a building needs them
+      const anyWorksBuilt = state.structures.some((st) => st.built && st.id !== 'keep_main');
+      const hideCourtyardCrowd = primitiveGround && !anyWorksBuilt;
 
       for (const s of state.structures) {
         if (!VISIBLE_STAGE1_IDS.has(s.id)) continue;
@@ -1135,7 +1138,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
         });
       }
 
-      for (const carrier of peopleHidden ? [] : carriers) {
+      for (const carrier of peopleHidden || hideCourtyardCrowd ? [] : carriers) {
         if (overrideT !== null && carrier.kind === 'stone_miner') continue;
         if (!isGridVisible(carrier.gx, carrier.gy)) continue;
         drawQueue.push({
@@ -1209,7 +1212,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       // =========================================================================
       // 4C. EXTRA PEACETIME COURTYARD LIFE & ROYAL STEWARD (sheltered during siege)
       // =========================================================================
-      if (!evacuationActive && !peopleHidden) {
+      if (!evacuationActive && !peopleHidden && !primitiveGround) {
         const wellNorth = pingPongPath(WELL_PATH_NORTH, animNow / 12000);
         if (isGridVisible(wellNorth.gx, wellNorth.gy)) {
           drawQueue.push({
@@ -1282,7 +1285,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       }
 
       // Wall parapet sentries patrolling atop North & West 38px wall-walks behind battlements
-      if (!hasActiveSiege && !peopleHidden) {
+      if (!hasActiveSiege && !peopleHidden && !primitiveGround) {
         const wallElev = CASTLE_ENGINEERING.elevationsPx.curtainWallDeck + 0.6;
         const northSentry = pingPongPath(NORTH_SENTRY_PATH, animNow / 18000);
         if (isGridVisible(northSentry.gx, northSentry.gy)) {
@@ -1318,7 +1321,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       }
 
       // Barracks Courtyard Sparring Recruits (animated drill in peace time)
-      if (!hasActiveSiege && !peopleHidden && isGridVisible(21.6, 20.6)) {
+      if (!hasActiveSiege && !peopleHidden && !primitiveGround && isGridVisible(21.6, 20.6)) {
         const drillBeat = Math.sin(animNow * 0.012);
         const recruit1Pos = gridToIsoLocal(21.45 + drillBeat * 0.06, 20.5);
         const recruit2Pos = gridToIsoLocal(21.85 - drillBeat * 0.06, 20.78);

@@ -39,6 +39,11 @@ const playerUnits = s.units.filter((u) => u.faction === 'player');
 assert.equal(playerUnits.length, CARAVAN_START_CAVALRY, 'escort is cavalry only');
 assert.ok(playerUnits.every((u) => u.unitClass === 'cavalry'), 'only cavalry in the caravan');
 
+// Every living person is on the land: the population equals the people in the scene
+assert.equal(s.civilians.length, CARAVAN_START_POPULATION, 'one civilian entity per living citizen');
+assert.equal(s.civilians.filter((c) => c.facilityId).length, 0, 'no workers before their buildings');
+assert.equal(s.civilians.length + playerUnits.length, CARAVAN_START_POPULATION + CARAVAN_START_CAVALRY, 'living people match the scene');
+
 // Upgrading the outpost to level 2 is still a keep upgrade (needs buildings), and the material flag is set by the App on upgrade
 assert.ok(getBuildRequirement(s, outpost) !== null, 'keep level 2 is gated');
 

@@ -440,9 +440,13 @@ export function drawCaravan(ctx: CanvasRenderingContext2D, gx: number, gy: numbe
   }
 
   // Two drivers walking beside the team, with cloaks and staves
+  // Five people with the wagon (two drivers and three servants), matching the population
   const walkers: Array<[number, number, number]> = [
     [-17, -2, 0],
     [-19, 6, 1],
+    [-27, 1, 2],
+    [-9, 13, 3],
+    [-24, -7, 4],
   ];
   for (const [dx, dy, i] of walkers) {
     const wx = x + dx;

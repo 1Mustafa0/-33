@@ -627,9 +627,14 @@ function applyCaravanStart(state: GameState): void {
   state.selectedStructureId = null;
   // Only the caravan's people exist at first: no workers on the land until the caravan brings them
   const caravanPeople = state.civilians.filter((c) => !c.facilityId).slice(0, CARAVAN_START_POPULATION);
+  // The caravan's people are the whole population, so add any missing ones from the first townsman
+  const template = caravanPeople[0] ?? state.civilians[0];
+  for (let i = caravanPeople.length; template && i < CARAVAN_START_POPULATION; i++) {
+    caravanPeople.push({ ...template, id: `civ_caravan_${i}`, seed: template.seed + i * 17 });
+  }
   caravanPeople.forEach((c, i) => {
-    c.gx = 24.5 + (i % 3) * 0.7 - 0.7;
-    c.gy = 27.8 + Math.floor(i / 3) * 0.7;
+    c.gx = 23.5 + (i % 3);
+    c.gy = 27.8 + Math.floor(i / 3);
     c.homeGx = c.gx;
     c.homeGy = c.gy;
   });
