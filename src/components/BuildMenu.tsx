@@ -215,7 +215,7 @@ export const BuildMenu: React.FC<Props> = ({
       </div>
 
       <div className="px-3 pb-3 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-        {cards.map((c) => (
+        {cards.filter((c) => !state.structures.some((st) => st.id === c.key && st.built)).map((c) => (
           <div key={c.key} className="min-w-0 rounded-lg border border-[#D4A359]/20 bg-[#1A1612] p-2.5 flex flex-col gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <ArtIcon kind={c.art} size={52} muted={c.tone === 'locked'} className="shrink-0" />
@@ -237,7 +237,7 @@ export const BuildMenu: React.FC<Props> = ({
             </button>
           </div>
         ))}
-        {cards.length === 0 && <div className="text-xs text-[#9D907B] py-4 text-center col-span-full">لا يوجد ما يُبنى هنا.</div>}
+        {cards.filter((c) => !state.structures.some((st) => st.id === c.key && st.built)).length === 0 && <div className="text-xs text-[#9D907B] py-4 text-center col-span-full">لا يوجد ما يُبنى هنا.</div>}
       </div>
       {msg && <div className="px-4 pb-2 text-[11px] text-[#9CC7FF]">{msg}</div>}
     </div>

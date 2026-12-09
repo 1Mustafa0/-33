@@ -1070,15 +1070,6 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
         }
       }
 
-      // Interior stone parapet stairs bridging courtyard floor to 38px wall-walk
-      for (const stair of COURTYARD_WALL_STAIRS) {
-        if (!isGridVisible(stair.gx, stair.gy)) continue;
-        drawQueue.push({
-          depth: stair.gx + stair.gy + 0.25,
-          draw: () => drawWallAccessStairs(ctx, stair.gx, stair.gy, stair.axis),
-        });
-      }
-
       const carriers = state.logisticsCarriers ?? [];
       let hasActiveForgeCart = false;
       for (const c of carriers) {
@@ -1090,7 +1081,8 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
 
       for (const s of state.structures) {
         if (!VISIBLE_STAGE1_IDS.has(s.id)) continue;
-        if (!s.built && isFreePlaceable(s.id)) continue;
+        // Unbuilt structures leave no trace: no site, no outline, no rubble
+        if (!s.built) continue;
         const anchor = stage1Anchor(s.id);
         if (!anchor || !isGridVisible(anchor.gx, anchor.gy)) continue;
         const hpRatio = s.built && s.maxHp > 0 ? s.hp / s.maxHp : 1;
@@ -1165,6 +1157,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
         const bp = STAGE1_BLUEPRINTS[`civic_${cid}`];
         if (!bp || !isGridVisible(bp.anchorGx, bp.anchorGy)) continue;
         const built = isCivicBuilt(state, cid);
+        if (!built) continue;
         drawQueue.push({
           depth: bp.anchorGx + bp.anchorGy,
           draw: () =>

@@ -28,7 +28,7 @@ import { MercenaryPanel } from './MercenaryPanel';
 import type { DefenseId } from '../engine/defenses';
 import type { MercId } from '../engine/mercenaries';
 import type { CivicId } from '../engine/civic';
-import { getStructureBlueprintInfo, STAGE1_BLUEPRINTS } from '../config/architecture';
+import { getStructureBlueprintInfo, isFreePlaceable, STAGE1_BLUEPRINTS } from '../config/architecture';
 import { GAME_BALANCE, type EconomicBuildingType } from '../config/balance';
 import {
   MILITARY_TECHS,
@@ -39,7 +39,9 @@ import {
   computeHousingSummary,
   computePopulationDynamics,
 } from '../engine/demographics';
-import { getFacilityCapacity, getFacilitySourceStatus } from '../engine/economy';
+import { getFacilityCapacity, getFacilityOutputMultiplier, getFacilitySourceStatus } from '../engine/economy';
+import { getBuildRequirement } from '../engine/castleLevels';
+import { getStructureActionCost } from '../engine/simulation';
 import { getWarehouseInventorySummary } from '../engine/logistics';
 import {
   canAfford,
@@ -73,6 +75,7 @@ interface CommandDrawerProps {
   onToggleCollapsed: () => void;
   onSelectStructure: (structureId: string) => void;
   onBuildOrUpgrade: (structureId: string) => void;
+  onDemolishStructure: (structureId: string) => void;
   onBuildHouse: () => void;
   onRepairStructure: (structureId: string) => void;
   onAdjustWorkers: (structureId: string, delta: number) => void;
@@ -123,6 +126,7 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
   onToggleCollapsed,
   onSelectStructure,
   onBuildOrUpgrade,
+  onDemolishStructure,
   onBuildHouse,
   onRepairStructure,
   onAdjustWorkers,
@@ -588,6 +592,63 @@ export const CommandDrawer: React.FC<CommandDrawerProps> = ({
                         : 'غير مبني'}
                     </span>
                   </div>
+
+                  {selectedStruct.built && selectedStruct.level < selectedStruct.maxLevel && (() => {
+                    const req = getBuildRequirement(state, selectedStruct);
+                    const nextCost = getStructureActionCost(selectedStruct);
+                    const affordable = canAfford(state.resources, nextCost);
+                    const isEco = ['farm', 'quarry', 'lumber', 'forge', 'market'].includes(selectedStruct.type);
+                    const nextLevel = selectedStruct.level + 1;
+                    const nextHp = Math.round(selectedStruct.maxHp * 1.28);
+                    return (
+                      <div className="rounded-lg border border-[#D4A359]/20 bg-black/20 p-2.5 flex flex-col gap-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-bold text-[#FFF8EB]">التطوير إلى المستوى {nextLevel}</span>
+                          <span className="text-[11px] text-[#A89B86]">الحالي م{selectedStruct.level}</span>
+                        </div>
+                        <ul className="text-[11px] text-[#C8BCA8] leading-relaxed space-y-0.5">
+                          <li>المتانة: {selectedStruct.maxHp} ← {nextHp}</li>
+                          {isEco && (
+                            <li>
+                              الإنتاج لكل عامل: ×{getFacilityOutputMultiplier(selectedStruct.level).toFixed(2)} ←
+                              ×{getFacilityOutputMultiplier(nextLevel).toFixed(2)}
+                            </li>
+                          )}
+                          {isEco && (
+                            <li>
+                              سعة العمال: {getFacilityCapacity(selectedStruct.level)} ← {getFacilityCapacity(nextLevel)}
+                            </li>
+                          )}
+                        </ul>
+                        <div className="text-[11px] text-[#E2B46C]">
+                          التكلفة:{' '}
+                          {Object.entries(nextCost)
+                            .filter(([, v]) => (v ?? 0) > 0)
+                            .map(([k, v]) => `${v} ${RESOURCE_LABELS[k as keyof typeof RESOURCE_LABELS]}`)
+                            .join(' · ')}
+                        </div>
+                        {req && <div className="text-[11px] text-[#FCA5A5]">{req}</div>}
+                        <button
+                          type="button"
+                          disabled={!!req || !affordable}
+                          onClick={() => onBuildOrUpgrade(selectedStruct.id)}
+                          className="w-full py-1.5 rounded bg-[#D4A359] hover:bg-[#E2B46C] disabled:opacity-40 text-[#12100E] text-xs font-bold"
+                        >
+                          تطوير
+                        </button>
+                      </div>
+                    );
+                  })()}
+
+                  {selectedStruct.built && isFreePlaceable(selectedStruct.id) && (
+                    <button
+                      type="button"
+                      onClick={() => onDemolishStructure(selectedStruct.id)}
+                      className="w-full py-1.5 rounded border border-[#FCA5A5]/50 text-[#FCA5A5] hover:bg-[#FCA5A5]/10 text-xs font-bold"
+                    >
+                      هدم المبنى (يسترد نصف تكلفته الأساسية)
+                    </button>
+                  )}
 
                   {selectedStruct.built && (
                     <div className="flex flex-col gap-1.5 py-2 border-y border-[#D4A359]/15">

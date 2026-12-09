@@ -33,7 +33,7 @@ import {
 import { WorldWealthPanel } from './components/WorldWealthPanel';
 import { GAME_BALANCE } from './config/balance';
 import type { WorldResourceSpec } from './engine/worldGen';
-import { RESOURCE_LABELS, SOLDIER_SPECS } from './data/gameData';
+import { BUILDING_SPECS, RESOURCE_LABELS, SOLDIER_SPECS } from './data/gameData';
 import {
   launchOffensiveCampaign,
   orderCampaignRetreat,
@@ -391,6 +391,27 @@ export default function App() {
     completeFirstBuild(s, target);
     s.selectedStructureId = placingId;
     setPlacingId(null);
+    forceSyncUI();
+  };
+
+  const handleDemolishStructure = (structureId: string) => {
+    const s = stateRef.current;
+    const target = s.structures.find((item) => item.id === structureId);
+    if (!target || !target.built || !isFreePlaceable(structureId)) return;
+    const base = (BUILDING_SPECS[target.type]?.baseCost ?? {}) as Partial<Record<ResourceKey, number>>;
+    const refund = { ...s.resources };
+    for (const k of Object.keys(base) as ResourceKey[]) {
+      refund[k] = refund[k] + Math.floor((base[k] ?? 0) * 0.5);
+    }
+    s.resources = refund;
+    target.built = false;
+    target.level = 0;
+    target.hp = 0;
+    target.workersAssigned = 0;
+    if (s.placements) delete s.placements[structureId];
+    applyPlacedOrigins(s.placements);
+    if (s.selectedStructureId === structureId) s.selectedStructureId = null;
+    addChronicle(s, 'economy', `تم هدم ${target.name} واسترداد نصف تكلفته الأساسية.`);
     forceSyncUI();
   };
 
@@ -1568,6 +1589,7 @@ export default function App() {
               onToggleCollapsed={() => setDrawerCollapsed((c) => !c)}
               onSelectStructure={handleSelectStructure}
               onBuildOrUpgrade={handleBuildOrUpgrade}
+              onDemolishStructure={handleDemolishStructure}
               onBuildHouse={handleBuildHouse}
               onRepairStructure={handleRepairStructure}
               onAdjustWorkers={handleAdjustWorkers}
