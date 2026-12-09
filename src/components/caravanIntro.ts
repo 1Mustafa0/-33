@@ -152,11 +152,64 @@ export function drawWoodenOutpost(ctx: CanvasRenderingContext2D, gx: number, gy:
   );
 }
 
-/** Caravan at a grid position: covered wagon with cargo, two oxen, four escort horsemen and drivers */
+/** Shaded box: lit top, lit front face and a darker side, so the wagon reads as solid wood */
+function woodBox(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, base: string, shade: string) {
+  ctx.fillStyle = base;
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = shade;
+  ctx.fillRect(x + w - 1.2, y, 1.2, h);
+  ctx.fillRect(x, y + h - 0.8, w, 0.8);
+}
+
+/** Wheel seen at an angle: dark tyre, rim, six spokes and hub; rotates with the travel phase */
+function wheel(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, phase: number) {
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, r, r * 0.7, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#2B1A0C';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, r * 0.82, r * 0.57, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#7A5230';
+  ctx.fill();
+  ctx.strokeStyle = '#4A2F16';
+  ctx.lineWidth = 0.5;
+  for (let i = 0; i < 6; i++) {
+    const a = phase + (i * Math.PI) / 3;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(a) * r * 0.8, cy + Math.sin(a) * r * 0.56);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.22, 0, Math.PI * 2);
+  ctx.fillStyle = '#3E2814';
+  ctx.fill();
+}
+
+/** Animal or rider leg pair that swings with the walk cycle */
+function legs(ctx: CanvasRenderingContext2D, x: number, y: number, swing: number, color: string) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x - 1.6, y);
+  ctx.lineTo(x - 1.6 + swing, y + 3.4);
+  ctx.moveTo(x + 1.6, y);
+  ctx.lineTo(x + 1.6 - swing, y + 3.4);
+  ctx.stroke();
+}
+
+/**
+ * Caravan at a grid position, facing the keep: a timber wagon with a canvas tilt,
+ * cargo and a tarp, two oxen in a yoke, four escort horsemen and two drivers,
+ * with dust behind it. Everything moves with the travel phase.
+ */
 export function drawCaravan(ctx: CanvasRenderingContext2D, gx: number, gy: number, t: number) {
   const c = gridToIsoLocal(gx, gy);
   const S = 2.1;
-  const bob = Math.sin(t * 0.012) * 0.6;
+  const walk = t * 0.011;
+  const bob = Math.sin(walk * 2) * 0.35;
+  const swing = Math.sin(walk * 4) * 1.4;
+
   ctx.save();
   ctx.translate(c.x, c.y);
   ctx.scale(S, S);
@@ -164,107 +217,162 @@ export function drawCaravan(ctx: CanvasRenderingContext2D, gx: number, gy: numbe
   const x = c.x;
   const y = c.y + bob;
 
-  // Wagon bed with planks, then cargo: sacks and crates
-  ctx.fillStyle = '#6E4A2A';
-  ctx.fillRect(x - 10, y - 9, 20, 7);
-  ctx.fillStyle = '#8B5E34';
-  for (let i = 0; i < 4; i++) ctx.fillRect(x - 10, y - 9 + i * 1.8, 20, 0.8);
-  ctx.fillStyle = '#B8924F';
-  ctx.beginPath(); ctx.ellipse(x - 5, y - 11, 3.2, 2.6, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(x + 3, y - 11.5, 3.6, 2.9, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#7A5530';
-  ctx.fillRect(x - 1, y - 14, 4, 3.5);
-  ctx.fillRect(x + 6, y - 12.5, 3, 3);
+  // Dust kicked up behind the wagon
+  for (let i = 0; i < 5; i++) {
+    const k = (t * 0.0009 + i / 5) % 1;
+    ctx.beginPath();
+    ctx.arc(x + 14 + k * 16, y - 2 - k * 3, 1.2 + k * 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(214, 196, 160, ${0.35 * (1 - k)})`;
+    ctx.fill();
+  }
 
-  // Canvas cover over hoops
+  // Shafts and oxen in the yoke (drawn before the wagon body)
+  ctx.strokeStyle = '#5A3D20';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x - 9, y - 2);
+  ctx.lineTo(x - 19, y + 1);
+  ctx.stroke();
+  for (let i = 0; i < 2; i++) {
+    const ox = x - 23 - i * 5;
+    const oy = y + 2 + i * 1.2;
+    const sw = i === 0 ? swing : -swing;
+    legs(ctx, ox, oy + 1, sw * 0.6, '#4A3018');
+    ctx.beginPath();
+    ctx.ellipse(ox, oy - 1, 4.6, 2.7, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#7B5234';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(ox - 4.2, oy - 2.4, 1.9, 1.5, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#8E6240';
+    ctx.fill();
+    ctx.strokeStyle = '#E8DCC0';
+    ctx.beginPath();
+    ctx.moveTo(ox - 5, oy - 3.6);
+    ctx.lineTo(ox - 6, oy - 5.4);
+    ctx.stroke();
+  }
+
+  // Wagon bed and sideboards
+  woodBox(ctx, x - 10, y - 8, 20, 6, '#7A5530', '#4E3519');
+  for (let i = 0; i < 3; i++) ctx.fillRect(x - 10, y - 8 + i * 2, 20, 0.4);
+  // Cargo: sacks, barrels and crates piled in the bed
+  ctx.beginPath(); ctx.ellipse(x - 6, y - 10.5, 3, 2.4, 0, 0, Math.PI * 2); ctx.fillStyle = '#C8AE76'; ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x - 1, y - 11, 3.3, 2.6, 0, 0, Math.PI * 2); ctx.fillStyle = '#B89858'; ctx.fill();
+  woodBox(ctx, x + 3, y - 13, 4, 4, '#9A6E3E', '#6B4A26');
+  ctx.beginPath(); ctx.ellipse(x + 7, y - 9.5, 2.2, 2.6, 0, 0, Math.PI * 2); ctx.fillStyle = '#6E4A2A'; ctx.fill();
+
+  // Canvas tilt over hoops, with a lit and a shaded half and rope ties
   ctx.strokeStyle = '#5A3D20';
   ctx.lineWidth = 0.8;
-  for (const hx of [-8, -2, 4]) {
+  for (const hx of [-8, -3, 2]) {
     ctx.beginPath();
-    ctx.moveTo(x + hx, y - 9);
-    ctx.lineTo(x + hx, y - 17);
+    ctx.moveTo(x + hx, y - 8);
+    ctx.lineTo(x + hx, y - 16);
     ctx.stroke();
   }
   ctx.beginPath();
-  ctx.ellipse(x, y - 17, 9.5, 4, 0, Math.PI, 0);
-  ctx.fillStyle = '#EDE2C6';
+  ctx.moveTo(x - 10, y - 8);
+  ctx.quadraticCurveTo(x - 4, y - 19.5, x + 6, y - 16.5);
+  ctx.lineTo(x + 10, y - 8);
+  ctx.closePath();
+  ctx.fillStyle = '#EFE4C8';
   ctx.fill();
-  ctx.strokeStyle = '#B8A57E';
-  ctx.stroke();
-
-  // Wheels with spokes
-  for (const dx of [-7, 7]) {
-    ctx.beginPath();
-    ctx.arc(x + dx, y - 1, 3.2, 0, Math.PI * 2);
-    ctx.fillStyle = '#3A2412';
-    ctx.fill();
-    ctx.strokeStyle = '#6E4A2A';
-    ctx.lineWidth = 0.6;
-    ctx.beginPath();
-    ctx.moveTo(x + dx - 3, y - 1);
-    ctx.lineTo(x + dx + 3, y - 1);
-    ctx.moveTo(x + dx, y - 4);
-    ctx.lineTo(x + dx, y + 2);
-    ctx.stroke();
-  }
-
-  // Two oxen in the yoke ahead of the wagon
-  for (const [ox, oy] of [[-19, 2], [-22, 4]] as Array<[number, number]>) {
-    const bx = x + ox;
-    const by = y + oy + Math.sin(t * 0.01 + ox) * 0.4;
-    ctx.fillStyle = '#7B5234';
-    ctx.beginPath(); ctx.ellipse(bx, by, 4.2, 2.6, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillRect(bx + 3, by - 4.2, 2.4, 3.2);
-    ctx.fillStyle = '#4A3018';
-    ctx.fillRect(bx - 3, by + 1.4, 1, 2.2);
-    ctx.fillRect(bx + 1.5, by + 1.4, 1, 2.2);
-  }
-  ctx.lineWidth = 0.7;
-  ctx.strokeStyle = '#5A3D20';
   ctx.beginPath();
-  ctx.moveTo(x - 10, y - 1);
-  ctx.lineTo(x - 17, y + 1);
+  ctx.moveTo(x + 1, y - 8);
+  ctx.quadraticCurveTo(x + 4, y - 17.5, x + 10, y - 8);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(120, 96, 60, 0.28)';
+  ctx.fill();
+  ctx.strokeStyle = '#A8925E';
+  ctx.lineWidth = 0.5;
   ctx.stroke();
 
-  // Escort horsemen with spears
-  const riders: Array<[number, number]> = [
-    [-14, -7],
-    [14, -7],
-    [-9, 8],
-    [9, 8],
+  // Front board, driver's bench and the driver on it
+  woodBox(ctx, x - 11.5, y - 9, 1.6, 9, '#6A4828', '#4A3018');
+  ctx.fillStyle = '#5E4226';
+  ctx.fillRect(x - 8, y - 9.5, 4, 1);
+  ctx.beginPath();
+  ctx.arc(x - 6, y - 12.6, 1.5, 0, Math.PI * 2);
+  ctx.fillStyle = '#E6C49A';
+  ctx.fill();
+  ctx.fillStyle = '#7A6A4E';
+  ctx.fillRect(x - 7.6, y - 11.2, 3.2, 3);
+
+  // Wheels: near wheel in front of the body, far one behind
+  const spin = walk * 6;
+  wheel(ctx, x - 7, y - 1, 3.6, spin);
+  wheel(ctx, x + 7, y - 1, 3.6, spin);
+
+  // Escort horsemen with spears and pennants, two on each flank
+  const riders: Array<[number, number, number]> = [
+    [-13, -8, 0],
+    [14, -8, 1],
+    [-6, 9, 2],
+    [8, 9, 3],
   ];
-  riders.forEach(([dx, dy], i) => {
+  for (const [dx, dy, i] of riders) {
     const hx = x + dx;
-    const hy = c.y + dy + Math.sin(t * 0.016 + i) * 0.5;
+    const hy = c.y + dy + Math.sin(walk * 4 + i) * 0.4;
+    const hs = Math.sin(walk * 8 + i * 1.7) * 1.4;
+    legs(ctx, hx, hy + 1, hs, '#4A2E14');
+    ctx.beginPath();
+    ctx.ellipse(hx, hy, 4.4, 2.4, 0, 0, Math.PI * 2);
     ctx.fillStyle = '#8B5A2B';
-    ctx.beginPath(); ctx.ellipse(hx, hy, 4.2, 2.3, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#5A3A1C';
-    ctx.fillRect(hx - 2.6, hy + 1.6, 0.9, 2.4);
-    ctx.fillRect(hx + 1.8, hy + 1.6, 0.9, 2.4);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(hx + 4.4, hy - 1.6, 1.9, 1.6, 0.2, 0, Math.PI * 2);
+    ctx.fillStyle = '#7A4B24';
+    ctx.fill();
     ctx.fillStyle = '#2F4068';
-    ctx.fillRect(hx - 1, hy - 6.5, 2.2, 4.5);
-    ctx.beginPath(); ctx.arc(hx, hy - 7.6, 1.4, 0, Math.PI * 2); ctx.fillStyle = '#C9B07A'; ctx.fill();
+    ctx.fillRect(hx - 1, hy - 6.5, 2.4, 4.6);
+    ctx.beginPath();
+    ctx.arc(hx + 0.2, hy - 7.6, 1.4, 0, Math.PI * 2);
+    ctx.fillStyle = '#D6BE8A';
+    ctx.fill();
     ctx.strokeStyle = '#C8C8C8';
     ctx.lineWidth = 0.5;
-    ctx.beginPath(); ctx.moveTo(hx + 1.2, hy - 6); ctx.lineTo(hx + 1.2, hy - 13); ctx.stroke();
-  });
+    ctx.beginPath();
+    ctx.moveTo(hx + 1.6, hy - 6);
+    ctx.lineTo(hx + 1.6, hy - 14);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(hx + 1.6, hy - 14);
+    ctx.lineTo(hx + 4.6, hy - 12.8);
+    ctx.lineTo(hx + 1.6, hy - 11.6);
+    ctx.fillStyle = i % 2 === 0 ? '#2F5BA8' : '#C0392B';
+    ctx.fill();
+  }
 
-  // Drivers walking beside the wagon
-  const walkers: Array<[number, number]> = [
-    [-6, 10],
-    [6, 10],
-    [-20, -6],
+  // Two drivers walking beside the team, with cloaks and staves
+  const walkers: Array<[number, number, number]> = [
+    [-17, -2, 0],
+    [-19, 6, 1],
   ];
-  walkers.forEach(([dx, dy], i) => {
+  for (const [dx, dy, i] of walkers) {
     const wx = x + dx;
-    const wy = c.y + dy + Math.sin(t * 0.014 + i) * 0.6;
+    const wy = c.y + dy;
+    const ws = Math.sin(walk * 4 + i * 2) * 1.2;
+    legs(ctx, wx, wy, ws, '#3E2E1C');
     ctx.fillStyle = '#5A4632';
-    ctx.fillRect(wx - 1.3, wy - 5, 2.6, 5);
-    ctx.fillStyle = '#6B4F2E';
-    ctx.fillRect(wx - 1.3, wy - 1, 0.9, 3.2);
-    ctx.fillRect(wx + 0.4, wy - 1, 0.9, 3.2);
-    ctx.beginPath(); ctx.arc(wx, wy - 6.2, 1.5, 0, Math.PI * 2); ctx.fillStyle = '#E6C49A'; ctx.fill();
-  });
+    ctx.beginPath();
+    ctx.moveTo(wx - 1.6, wy - 5);
+    ctx.lineTo(wx + 1.6, wy - 5);
+    ctx.lineTo(wx + 2, wy);
+    ctx.lineTo(wx - 2, wy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(wx, wy - 6.4, 1.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#E6C49A';
+    ctx.fill();
+    ctx.strokeStyle = '#6B4A28';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(wx + 2.4, wy - 6);
+    ctx.lineTo(wx + 2.8, wy + 2);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
