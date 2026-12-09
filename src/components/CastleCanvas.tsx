@@ -52,6 +52,13 @@ import {
 import { isGateOpenForEvacuation } from '../engine/simulation';
 import { buildSyncedStageData, isCastleClearingIso, type SyncedTerrainStageData } from '../engine/terrainSync';
 import { TIERED_BUILDING_IDS, drawTieredBuilding } from './tieredBuildings';
+import {
+  caravanIntroCaption,
+  caravanIntroElapsed,
+  drawCaravanIntro,
+  drawWoodenOutpost,
+  type CaravanIntroState,
+} from './caravanIntro';
 import { drawConstructionSite } from './buildingSites';
 import { drawCivicPlot } from './buildingsCivic';
 import { CIVIC_IDS, isCivicBuilt } from '../engine/civic';
@@ -251,6 +258,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
 
   const centerIso = useMemo(() => gridToIsoLocal(24, 24), []);
   const panRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const caravanIntroRef = useRef<CaravanIntroState | null>(null);
   const targetPanRef = useRef<{ x: number; y: number } | null>(null);
   const canvasMetricsRef = useRef<{ width: number; height: number; left: number; top: number }>({
     width: 0,
@@ -908,10 +916,20 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
         }
       }
 
+      // Opening of a caravan campaign: while it plays, the outpost is raised by the overlay instead
+      const introT = caravanIntroElapsed(
+        caravanIntroRef,
+        state.structures.find((st) => st.id === 'keep_main'),
+        state.day,
+        state.seed,
+        performance.now()
+      );
+
       for (const s of state.structures) {
         if (!VISIBLE_STAGE1_IDS.has(s.id)) continue;
         // Unbuilt structures leave no trace: no site, no outline, no rubble
         if (!s.built) continue;
+        if (s.id === 'keep_main' && introT !== null) continue;
         const anchor = stage1Anchor(s.id);
         if (!anchor || !isGridVisible(anchor.gx, anchor.gy)) continue;
         const hpRatio = s.built && s.maxHp > 0 ? s.hp / s.maxHp : 1;
@@ -926,6 +944,8 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
                   VISUAL_PALETTE.goldSelect,
                   state.selectedStructureId === s.id || hoverStructIdRef.current === s.id
                 )
+              : s.id === 'keep_main' && s.material === 'wood'
+                ? drawWoodenOutpost(ctx, anchor.gx, anchor.gy, 1)
               : drawDistinctiveBuilding(
               ctx,
               s.id,
@@ -1323,6 +1343,10 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       for (const item of drawQueue) {
         item.draw();
       }
+      if (introT !== null) {
+        const keepAnchor = stage1Anchor('keep_main');
+        if (keepAnchor) drawCaravanIntro(ctx, introT, keepAnchor.gx, keepAnchor.gy);
+      }
 
       // Projectiles (feathered directional arrows & shadowed catapult boulders)
       for (const p of state.projectiles) {
@@ -1399,6 +1423,10 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       ctx.globalAlpha = 1;
 
       ctx.restore();
+
+      if (introT !== null) {
+        drawClampedArabicBanner(ctx, dpr, viewW, viewH, viewW * 0.5, 64, caravanIntroCaption(introT), '#E0A526');
+      }
 
       // 5A. Live Floating Delivery & Combat Texts (rendered crisp in screen space)
       for (const ft of state.floatingTexts) {
@@ -1666,6 +1694,10 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const wasMoved = dragRef.current.moved;
     dragRef.current.active = false;
+    // A tap during the opening skips it
+    if (caravanIntroRef.current && !caravanIntroRef.current.skipped && !wasMoved) {
+      caravanIntroRef.current.skipped = true;
+    }
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }

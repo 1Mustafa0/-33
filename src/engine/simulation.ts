@@ -623,6 +623,8 @@ function applyCaravanStart(state: GameState): void {
     outpost.workersAssigned = 0;
   }
   state.resources = { ...CARAVAN_START_RESOURCES };
+  // No building window opens over the opening scene
+  state.selectedStructureId = null;
   // The caravan brings its own escort: only cavalry, no infantry or archers yet
   state.units = state.units.filter((u) => u.faction !== 'player');
   for (let i = 0; i < CARAVAN_START_CAVALRY; i++) {
