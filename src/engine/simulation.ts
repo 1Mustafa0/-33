@@ -556,7 +556,7 @@ export function ensureWorldState(state: GameState): void {
   }
 }
 
-export type StartMode = 'established' | 'frontier';
+export type StartMode = 'established' | 'frontier' | 'caravan';
 
 /** Buildings the player must construct himself when starting on the frontier. */
 /**
@@ -592,6 +592,48 @@ function applyFrontierStart(state: GameState, _difficulty: DifficultyLevel): voi
   // Rivals take their time before the first march
   state.kingdoms.forEach((k) => {
     k.raidTimer += 120;
+  });
+}
+
+/**
+ * Caravan start: a player caravan arrives in the middle of the map and raises a
+ * small wooden outpost (keep level 1, built of wood). No stone keep exists yet;
+ * it is the long-term goal the outpost grows into. The stock is deliberately
+ * tight: enough for a quarry, a lumber camp and a farm, and the rest must be
+ * gathered. Gold is kept for trade.
+ */
+export const CARAVAN_START_POPULATION = 5;
+export const CARAVAN_START_CAVALRY = 4;
+export const CARAVAN_START_RESOURCES = { food: 120, wood: 200, stone: 60, iron: 20, gold: 60 } as const;
+
+function applyCaravanStart(state: GameState): void {
+  for (const st of state.structures) {
+    st.built = false;
+    st.level = 0;
+    st.hp = 0;
+    st.workersAssigned = 0;
+  }
+  const outpost = state.structures.find((st) => st.id === 'keep_main');
+  if (outpost) {
+    outpost.built = true;
+    outpost.level = 1;
+    outpost.material = 'wood';
+    outpost.maxHp = Math.round(outpost.maxHp * 0.6);
+    outpost.hp = outpost.maxHp;
+    outpost.workersAssigned = 0;
+  }
+  state.resources = { ...CARAVAN_START_RESOURCES };
+  // The caravan brings its own escort: only cavalry, no infantry or archers yet
+  state.units = state.units.filter((u) => u.faction !== 'player');
+  for (let i = 0; i < CARAVAN_START_CAVALRY; i++) {
+    state.units.push(spawnPlayerUnit('cavalry', [], i));
+  }
+  state.civilianPopulation = CARAVAN_START_POPULATION;
+  state.builtHouses = 1;
+  state.maxHouses = housesAllowedForKeep(1);
+  state.citizenFamilies = createInitialCitizenFamilies(CARAVAN_START_POPULATION, 1);
+  state.kingdoms.forEach((k) => {
+    k.raidTimer += 150;
   });
 }
 
@@ -698,6 +740,7 @@ export function createInitialGameState(
   };
 
   if (startMode === 'frontier') applyFrontierStart(initialState, difficulty);
+  if (startMode === 'caravan') applyCaravanStart(initialState);
   initialState.ratesPerMin = computeRatesPerMin(initialState);
   return initialState;
 }

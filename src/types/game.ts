@@ -83,6 +83,8 @@ export interface CastleStructure {
   fireRate?: number;
   damage?: number;
   zone: 'wall' | 'tower' | 'courtyard' | 'gate' | 'keep';
+  /** Build material of the keep: a wooden outpost until it is upgraded to level 2 */
+  material?: 'wood' | 'stone';
   workersAssigned: number;
   lockedByPlayer?: boolean;
 }

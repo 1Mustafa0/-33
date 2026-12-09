@@ -248,7 +248,7 @@ export default function App() {
       customSeed && customSeed > 0
         ? customSeed
         : ((Math.random() * 1e9) | 0) + 1;
-    const fresh = createInitialGameState(difficulty, seed, 'frontier');
+    const fresh = createInitialGameState(difficulty, seed, 'caravan');
     fresh.phase = 'PLAYING';
     stateRef.current = fresh;
     setResourceFilter(null);
@@ -262,7 +262,7 @@ export default function App() {
       customSeed && customSeed > 0
         ? customSeed
         : ((Math.random() * 1e9) | 0) + 1;
-    const fresh = createInitialGameState(stateRef.current.difficulty, seed, 'frontier');
+    const fresh = createInitialGameState(stateRef.current.difficulty, seed, 'caravan');
     fresh.phase = 'PLAYING';
     if (keepWorldView) {
       fresh.activeView = prevView;
@@ -355,7 +355,11 @@ export default function App() {
       target.level += 1;
       target.maxHp = Math.round(target.maxHp * 1.28);
       target.hp = target.maxHp;
-      if (target.type === 'keep') s.maxHouses = housesAllowedForKeep(target.level);
+      if (target.type === 'keep') {
+        s.maxHouses = housesAllowedForKeep(target.level);
+        // The wooden outpost turns into stone once it grows past level 1
+        if (target.level >= 2) target.material = 'stone';
+      }
       addChronicle(s, 'economy', `تمت ترقية ${target.name} إلى المستوى ${target.level}.`);
     }
     s.score += 30;
