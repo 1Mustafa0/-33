@@ -115,6 +115,8 @@ export default function App() {
   const [, setTickVersion] = useState(0);
   const [muted, setMuted] = useState(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('folk');
+  // While the caravan opening plays, the controls are hidden and only the scene remains
+  const [introPlaying, setIntroPlaying] = useState(false);
   const [buildMenuOpen, setBuildMenuOpen] = useState(false);
   const [drawerCollapsed, setDrawerCollapsed] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
@@ -969,7 +971,10 @@ export default function App() {
   };
 
   return (
-    <div className="w-screen h-screen overflow-hidden bg-[#12100E] flex flex-col select-none">
+    <div
+      className="w-screen h-screen overflow-hidden bg-[#12100E] flex flex-col select-none"
+      data-intro={introPlaying ? 'on' : undefined}
+    >
       {state.phase === 'TITLE' ? (
         <TitleScreen onStart={handleStart} />
       ) : (
@@ -1418,6 +1423,7 @@ export default function App() {
               {state.activeView === 'CASTLE' ? (
                 <CastleCanvas
                   stateRef={stateRef}
+                  onIntroChange={setIntroPlaying}
                   onSelectStructure={handleSelectStructure}
                   onStepFrame={stepFrame}
                   rallyMode={rallyMode}

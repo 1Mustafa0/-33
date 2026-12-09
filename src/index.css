@@ -526,3 +526,11 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Caravan opening: no controls, only the scene; the canvas takes the whole screen */
+[data-intro='on'] header,
+[data-intro='on'] main ~ *,
+[data-intro='on'] main > div:not(:has(canvas)),
+[data-intro='on'] button {
+  display: none !important;
+}

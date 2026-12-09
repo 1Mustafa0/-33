@@ -53,9 +53,12 @@ import { isGateOpenForEvacuation } from '../engine/simulation';
 import { buildSyncedStageData, isCastleClearingIso, type SyncedTerrainStageData } from '../engine/terrainSync';
 import { TIERED_BUILDING_IDS, drawTieredBuilding } from './tieredBuildings';
 import {
+  CARAVAN_WALK_MS,
+  caravanGridAt,
   caravanIntroCaption,
   caravanIntroElapsed,
   drawCaravanIntro,
+  drawPrimitiveDepot,
   drawWoodenOutpost,
   type CaravanIntroState,
 } from './caravanIntro';
@@ -83,6 +86,7 @@ interface CastleCanvasProps {
   rallyMode?: boolean;
   onPickRally?: (gx: number, gy: number) => { ok: boolean; reason?: string };
   placingId?: string | null;
+  onIntroChange?: (playing: boolean) => void;
   onPlaceStructure?: (gx: number, gy: number) => void;
 }
 
@@ -205,9 +209,10 @@ function getCachedTerrainSurface(
   stage: 1 | 2 | 3 | 4,
   showGridLines: boolean,
   terrain: SyncedTerrainStageData,
-  cache: Map<string, HTMLCanvasElement>
+  cache: Map<string, HTMLCanvasElement>,
+  primitive = false
 ): HTMLCanvasElement {
-  const key = `v2_${seed}_${stage}_${showGridLines ? 1 : 0}`;
+  const key = `v2_${seed}_${stage}_${showGridLines ? 1 : 0}_${primitive ? 'p' : 's'}`;
   const existing = cache.get(key);
   if (existing) return existing;
 
@@ -218,8 +223,8 @@ function getCachedTerrainSurface(
   if (octx) {
     octx.scale(TERRAIN_CACHE_SCALE, TERRAIN_CACHE_SCALE);
     octx.translate(-TERRAIN_CACHE_MIN_X, -TERRAIN_CACHE_MIN_Y);
-    drawIsoTerrainGrid(octx, terrain.cells, terrain.lookup, showGridLines ? 1.0 : 0.68);
-    drawLogisticsRoads(octx);
+    drawIsoTerrainGrid(octx, terrain.cells, terrain.lookup, showGridLines ? 1.0 : 0.68, primitive);
+    drawLogisticsRoads(octx, primitive);
     drawUnlockedBoundary(octx, stage);
   }
   if (cache.size >= 8) {
@@ -238,6 +243,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
   onPickRally,
   placingId = null,
   onPlaceStructure,
+  onIntroChange,
 }) => {
   const rallyModeRef = useRef(rallyMode);
   rallyModeRef.current = rallyMode;
@@ -259,6 +265,9 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
   const centerIso = useMemo(() => gridToIsoLocal(24, 24), []);
   const panRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const caravanIntroRef = useRef<CaravanIntroState | null>(null);
+  const introPlayingRef = useRef(false);
+  const onIntroChangeRef = useRef(onIntroChange);
+  onIntroChangeRef.current = onIntroChange;
   const targetPanRef = useRef<{ x: number; y: number } | null>(null);
   const canvasMetricsRef = useRef<{ width: number; height: number; left: number; top: number }>({
     width: 0,
@@ -510,6 +519,30 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       }
 
       const zoom = zoomRef.current;
+      const keepSt = state.structures.find((st) => st.id === 'keep_main');
+      const primitiveGround = keepSt?.material === 'wood';
+
+      // Opening of a caravan campaign: the camera follows the caravan, then the outpost
+      const focusT = caravanIntroElapsed(caravanIntroRef, keepSt, state.day, state.seed, performance.now());
+      const introPlaying = focusT !== null;
+      if (introPlayingRef.current !== introPlaying) {
+        introPlayingRef.current = introPlaying;
+        onIntroChangeRef.current?.(introPlaying);
+        // The layout changes with the opening, so the canvas must re-measure itself
+        requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+      }
+      if (focusT !== null) {
+        const keepAnchor = stage1Anchor('keep_main');
+        if (keepAnchor) {
+          const cg =
+            focusT < CARAVAN_WALK_MS
+              ? caravanGridAt(focusT, keepAnchor.gx, keepAnchor.gy)
+              : { gx: keepAnchor.gx, gy: keepAnchor.gy };
+          const iso = gridToIsoLocal(cg.gx, cg.gy);
+          panRef.current = { x: -(iso.x - centerIso.x) * zoom, y: -(iso.y - centerIso.y) * zoom };
+        }
+      }
+
       const shakeX = state.screenShake > 0 ? (Math.random() - 0.5) * state.screenShake * 1.2 : 0;
       const shakeY = state.screenShake > 0 ? (Math.random() - 0.5) * state.screenShake * 1.2 : 0;
 
@@ -555,7 +588,8 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
         unlockedStage,
         zoom >= 0.85,
         activeTerrain,
-        terrainCacheRef.current
+        terrainCacheRef.current,
+        primitiveGround
       );
       ctx.drawImage(
         terrainSurface,
@@ -708,7 +742,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       }
 
       // Courtyard Stone Lantern Posts (depth-sorted)
-      for (const [lx, ly] of LANTERN_POSTS) {
+      for (const [lx, ly] of primitiveGround ? [] : LANTERN_POSTS) {
         if (!isGridVisible(lx, ly)) continue;
         drawQueue.push({
           depth: lx + ly + 0.12,
@@ -719,7 +753,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       // Soldier rally point banner (depth-sorted)
       {
         const rp = state.rallyPoint ?? { gx: 29.5, gy: 22.8 };
-        if (isGridVisible(rp.gx, rp.gy)) {
+        if (!primitiveGround && isGridVisible(rp.gx, rp.gy)) {
           drawQueue.push({
             depth: rp.gx + rp.gy + 0.2,
             draw: () => drawRallyBanner(ctx, rp.gx, rp.gy, animNow, rallyModeRef.current),
@@ -924,6 +958,8 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
         state.seed,
         performance.now()
       );
+      // Nobody but the caravan is on the land while it walks in
+      const peopleHidden = introT !== null && introT < CARAVAN_WALK_MS;
 
       for (const s of state.structures) {
         if (!VISIBLE_STAGE1_IDS.has(s.id)) continue;
@@ -1029,7 +1065,9 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
           drawQueue.push({
             depth: depAnchor.gx + depAnchor.gy,
             draw: () =>
-              drawStoneStorageDepot(
+              primitiveGround
+                ? drawPrimitiveDepot(ctx, depAnchor.gx, depAnchor.gy)
+                : drawStoneStorageDepot(
                 ctx,
                 depAnchor.gx,
                 depAnchor.gy,
@@ -1045,7 +1083,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
           });
         }
         const wellAnchor = stage1Anchor('village_well')!;
-        if (isGridVisible(wellAnchor.gx, wellAnchor.gy)) {
+        if (!primitiveGround && isGridVisible(wellAnchor.gx, wellAnchor.gy)) {
           drawQueue.push({
             depth: wellAnchor.gx + wellAnchor.gy,
             draw: () =>
@@ -1062,10 +1100,12 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       }
 
       // Proportionally scaled Village Houses (rendered dynamically according to builtHouses)
-      const builtHouseCount = Math.min(
-        RESIDENTIAL_HOUSE_IDS.length,
-        Math.max(0, state.builtHouses ?? GAME_BALANCE.demographics.startingBuiltHouses)
-      );
+      const builtHouseCount = primitiveGround
+        ? 0
+        : Math.min(
+            RESIDENTIAL_HOUSE_IDS.length,
+            Math.max(0, state.builtHouses ?? GAME_BALANCE.demographics.startingBuiltHouses)
+          );
       for (const hid of RESIDENTIAL_HOUSE_IDS.slice(0, builtHouseCount)) {
         const anchor = stage1Anchor(hid);
         if (!anchor || !isGridVisible(anchor.gx, anchor.gy)) continue;
@@ -1095,7 +1135,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
         });
       }
 
-      for (const carrier of carriers) {
+      for (const carrier of peopleHidden ? [] : carriers) {
         if (overrideT !== null && carrier.kind === 'stone_miner') continue;
         if (!isGridVisible(carrier.gx, carrier.gy)) continue;
         drawQueue.push({
@@ -1113,6 +1153,8 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
 
       for (const civ of state.civilians ?? []) {
         if (civ.state === 'dead' || civ.state === 'sheltered') continue;
+        // Nobody is on the land until the caravan has arrived
+        if (focusT !== null && focusT < CARAVAN_WALK_MS) continue;
 
         if (civ.state === 'working') {
           if (civ.role === 'farmer') {
@@ -1167,7 +1209,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       // =========================================================================
       // 4C. EXTRA PEACETIME COURTYARD LIFE & ROYAL STEWARD (sheltered during siege)
       // =========================================================================
-      if (!evacuationActive) {
+      if (!evacuationActive && !peopleHidden) {
         const wellNorth = pingPongPath(WELL_PATH_NORTH, animNow / 12000);
         if (isGridVisible(wellNorth.gx, wellNorth.gy)) {
           drawQueue.push({
@@ -1240,7 +1282,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       }
 
       // Wall parapet sentries patrolling atop North & West 38px wall-walks behind battlements
-      if (!hasActiveSiege) {
+      if (!hasActiveSiege && !peopleHidden) {
         const wallElev = CASTLE_ENGINEERING.elevationsPx.curtainWallDeck + 0.6;
         const northSentry = pingPongPath(NORTH_SENTRY_PATH, animNow / 18000);
         if (isGridVisible(northSentry.gx, northSentry.gy)) {
@@ -1276,7 +1318,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       }
 
       // Barracks Courtyard Sparring Recruits (animated drill in peace time)
-      if (!hasActiveSiege && isGridVisible(21.6, 20.6)) {
+      if (!hasActiveSiege && !peopleHidden && isGridVisible(21.6, 20.6)) {
         const drillBeat = Math.sin(animNow * 0.012);
         const recruit1Pos = gridToIsoLocal(21.45 + drillBeat * 0.06, 20.5);
         const recruit2Pos = gridToIsoLocal(21.85 - drillBeat * 0.06, 20.78);
@@ -1316,7 +1358,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       let wallArcherIdx = 0;
       const wallElev = CASTLE_ENGINEERING.elevationsPx.curtainWallDeck + 0.6;
       const towerElev = CASTLE_ENGINEERING.elevationsPx.gateTowerDeck + 5;
-      for (const u of state.units) {
+      for (const u of peopleHidden ? [] : state.units) {
         if (u.faction === 'player' && u.unitClass === 'archer') {
           const perch = getWallArcherGridPos(wallArcherIdx++);
           if (!isGridVisible(perch.gx, perch.gy)) continue;
@@ -1429,7 +1471,7 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
       }
 
       // 5A. Live Floating Delivery & Combat Texts (rendered crisp in screen space)
-      for (const ft of state.floatingTexts) {
+      for (const ft of introT !== null ? [] : state.floatingTexts) {
         const g =
           ft.gx !== undefined && ft.gy !== undefined
             ? { gx: ft.gx, gy: ft.gy }
@@ -1522,7 +1564,8 @@ export const CastleCanvas: React.FC<CastleCanvasProps> = React.memo(({
         stg,
         !(zoomRef.current >= 0.85),
         synced,
-        terrainCacheRef.current
+        terrainCacheRef.current,
+        stateRef.current.structures.find((st) => st.id === 'keep_main')?.material === 'wood'
       );
     }, 350);
     return () => {
@@ -1872,14 +1915,18 @@ function drawIsoTerrainGrid(
   ctx: CanvasRenderingContext2D,
   cells: IsoTerrainCell[],
   lookup: Map<string, IsoTerrainCell>,
-  zoom: number
+  zoom: number,
+  primitive = false
 ) {
   const showGridLines = zoom >= 0.85;
   for (const cell of cells) {
     const hash = ((cell.gx * 73856093) ^ (cell.gy * 19349663)) >>> 0;
     const inClearing = isCastleClearingIso(cell.gx, cell.gy);
     let color = '#D3B676'; // Desert
-    if (cell.kind === 'courtyard') color = hash % 3 === 0 ? '#CEBF9E' : '#C5B69A';
+    if (cell.kind === 'courtyard') {
+      // Before the stone castle: bare packed earth, no stone floor
+      color = primitive ? (hash % 3 === 0 ? '#9C8556' : '#8E7A4C') : hash % 3 === 0 ? '#CEBF9E' : '#C5B69A';
+    }
     else if (cell.kind === 'rock') color = hash % 2 === 0 ? '#A3915F' : '#968454';
     else if (cell.kind === 'mount') color = hash % 2 === 0 ? '#857B6D' : '#776E61';
     else if (cell.kind === 'forest') color = hash % 2 === 0 ? '#4F7A37' : '#466E2F';
@@ -1899,7 +1946,7 @@ function drawIsoTerrainGrid(
 
     const p = gridToIsoLocal(cell.gx + 0.5, cell.gy + 0.5);
 
-    if (cell.kind === 'courtyard' && showGridLines) {
+    if (cell.kind === 'courtyard' && showGridLines && !primitive) {
       ctx.strokeStyle = 'rgba(90, 76, 56, 0.22)';
       ctx.lineWidth = 0.9;
       ctx.beginPath();
@@ -2094,7 +2141,7 @@ function drawBlueprintPlinth(
  * Tile-based roads: cobbled streets inside the walls (Royal Avenue, keep plaza,
  * district lanes) and packed-earth cart tracks outside the gate.
  */
-function drawLogisticsRoads(ctx: CanvasRenderingContext2D) {
+function drawLogisticsRoads(ctx: CanvasRenderingContext2D, primitive = false) {
   const rnd = (gx: number, gy: number, k: number) => {
     const v = Math.sin(gx * 127.1 + gy * 311.7 + k * 74.7) * 43758.5453;
     return v - Math.floor(v);
@@ -2132,7 +2179,7 @@ function drawLogisticsRoads(ctx: CanvasRenderingContext2D) {
   });
 
   // Inside: cobbled paving with stone curbs on the open sides
-  COURTYARD_PAVED_TILES.forEach((key) => {
+  if (!primitive) COURTYARD_PAVED_TILES.forEach((key) => {
     const [gx, gy] = key.split(',').map(Number);
     diamondPath(gx, gy);
     const l = 0.5 + rnd(gx, gy, 2) * 0.12;

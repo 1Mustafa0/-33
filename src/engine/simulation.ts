@@ -625,6 +625,15 @@ function applyCaravanStart(state: GameState): void {
   state.resources = { ...CARAVAN_START_RESOURCES };
   // No building window opens over the opening scene
   state.selectedStructureId = null;
+  // Only the caravan's people exist at first: no workers on the land until the caravan brings them
+  const caravanPeople = state.civilians.filter((c) => !c.facilityId).slice(0, CARAVAN_START_POPULATION);
+  caravanPeople.forEach((c, i) => {
+    c.gx = 24.5 + (i % 3) * 0.7 - 0.7;
+    c.gy = 27.8 + Math.floor(i / 3) * 0.7;
+    c.homeGx = c.gx;
+    c.homeGy = c.gy;
+  });
+  state.civilians = caravanPeople;
   // The caravan brings its own escort: only cavalry, no infantry or archers yet
   state.units = state.units.filter((u) => u.faction !== 'player');
   for (let i = 0; i < CARAVAN_START_CAVALRY; i++) {

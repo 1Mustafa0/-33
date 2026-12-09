@@ -39,6 +39,18 @@ export function caravanIntroElapsed(
   return t < CARAVAN_INTRO_MS ? t : null;
 }
 
+/** Where the caravan is on the grid at time t (ms into the opening) */
+export function caravanGridAt(t: number, keepGx: number, keepGy: number): { gx: number; gy: number } {
+  const walkT = Math.min(1, t / CARAVAN_WALK_MS);
+  const eased = 1 - (1 - walkT) * (1 - walkT);
+  const toGx = keepGx + CARAVAN_OFFSET_TO_KEEP.gx;
+  const toGy = keepGy + CARAVAN_OFFSET_TO_KEEP.gy;
+  return {
+    gx: CARAVAN_FROM.gx + (toGx - CARAVAN_FROM.gx) * eased,
+    gy: CARAVAN_FROM.gy + (toGy - CARAVAN_FROM.gy) * eased,
+  };
+}
+
 export function caravanIntroCaption(t: number): string {
   if (t < CARAVAN_WALK_MS) return 'تتقدم القافلة إلى موقع القصبة · انقر للتخطي';
   if (t < CARAVAN_WALK_MS + CARAVAN_BUILD_MS) return 'تُقام القصبة الخشبية · انقر للتخطي';
@@ -55,7 +67,7 @@ function fillPoly(ctx: CanvasRenderingContext2D, pts: Array<{ x: number; y: numb
 }
 
 /** A box on the grid, lifted by z0 and rising h pixels: top, left and right visible faces */
-function isoBox(
+export function isoBox(
   ctx: CanvasRenderingContext2D,
   gx0: number,
   gy0: number,
@@ -140,75 +152,125 @@ export function drawWoodenOutpost(ctx: CanvasRenderingContext2D, gx: number, gy:
   );
 }
 
-/** Caravan at a grid position: covered wagon, four escort horsemen and walking drivers */
+/** Caravan at a grid position: covered wagon with cargo, two oxen, four escort horsemen and drivers */
 export function drawCaravan(ctx: CanvasRenderingContext2D, gx: number, gy: number, t: number) {
   const c = gridToIsoLocal(gx, gy);
-  const bob = Math.sin(t * 0.012) * 0.8;
+  const S = 2.1;
+  const bob = Math.sin(t * 0.012) * 0.6;
+  ctx.save();
+  ctx.translate(c.x, c.y);
+  ctx.scale(S, S);
+  ctx.translate(-c.x, -c.y);
+  const x = c.x;
+  const y = c.y + bob;
 
-  // Wagon body and canvas cover
-  ctx.fillStyle = '#7A4E2A';
-  ctx.fillRect(c.x - 9, c.y - 10 + bob, 18, 8);
+  // Wagon bed with planks, then cargo: sacks and crates
+  ctx.fillStyle = '#6E4A2A';
+  ctx.fillRect(x - 10, y - 9, 20, 7);
+  ctx.fillStyle = '#8B5E34';
+  for (let i = 0; i < 4; i++) ctx.fillRect(x - 10, y - 9 + i * 1.8, 20, 0.8);
+  ctx.fillStyle = '#B8924F';
+  ctx.beginPath(); ctx.ellipse(x - 5, y - 11, 3.2, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x + 3, y - 11.5, 3.6, 2.9, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#7A5530';
+  ctx.fillRect(x - 1, y - 14, 4, 3.5);
+  ctx.fillRect(x + 6, y - 12.5, 3, 3);
+
+  // Canvas cover over hoops
+  ctx.strokeStyle = '#5A3D20';
+  ctx.lineWidth = 0.8;
+  for (const hx of [-8, -2, 4]) {
+    ctx.beginPath();
+    ctx.moveTo(x + hx, y - 9);
+    ctx.lineTo(x + hx, y - 17);
+    ctx.stroke();
+  }
   ctx.beginPath();
-  ctx.ellipse(c.x, c.y - 10 + bob, 9, 4, 0, Math.PI, 0);
+  ctx.ellipse(x, y - 17, 9.5, 4, 0, Math.PI, 0);
   ctx.fillStyle = '#EDE2C6';
   ctx.fill();
-  ctx.fillStyle = '#2E1B0D';
-  for (const dx of [-6, 6]) {
+  ctx.strokeStyle = '#B8A57E';
+  ctx.stroke();
+
+  // Wheels with spokes
+  for (const dx of [-7, 7]) {
     ctx.beginPath();
-    ctx.arc(c.x + dx, c.y - 1 + bob, 2.6, 0, Math.PI * 2);
+    ctx.arc(x + dx, y - 1, 3.2, 0, Math.PI * 2);
+    ctx.fillStyle = '#3A2412';
     ctx.fill();
+    ctx.strokeStyle = '#6E4A2A';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(x + dx - 3, y - 1);
+    ctx.lineTo(x + dx + 3, y - 1);
+    ctx.moveTo(x + dx, y - 4);
+    ctx.lineTo(x + dx, y + 2);
+    ctx.stroke();
   }
 
-  // Escort horsemen
-  const riders: Array<[number, number]> = [
-    [-16, -4],
-    [16, -4],
-    [-12, 6],
-    [12, 6],
-  ];
-  for (const [dx, dy] of riders) {
-    const hx = c.x + dx;
-    const hy = c.y + dy + bob;
-    ctx.beginPath();
-    ctx.ellipse(hx, hy, 4, 2.2, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#8B5A2B';
-    ctx.fill();
-    ctx.fillStyle = '#3B4A6B';
-    ctx.fillRect(hx - 1, hy - 6, 2, 4);
-    ctx.beginPath();
-    ctx.arc(hx, hy - 7, 1.3, 0, Math.PI * 2);
-    ctx.fillStyle = '#C9B07A';
-    ctx.fill();
+  // Two oxen in the yoke ahead of the wagon
+  for (const [ox, oy] of [[-19, 2], [-22, 4]] as Array<[number, number]>) {
+    const bx = x + ox;
+    const by = y + oy + Math.sin(t * 0.01 + ox) * 0.4;
+    ctx.fillStyle = '#7B5234';
+    ctx.beginPath(); ctx.ellipse(bx, by, 4.2, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(bx + 3, by - 4.2, 2.4, 3.2);
+    ctx.fillStyle = '#4A3018';
+    ctx.fillRect(bx - 3, by + 1.4, 1, 2.2);
+    ctx.fillRect(bx + 1.5, by + 1.4, 1, 2.2);
   }
+  ctx.lineWidth = 0.7;
+  ctx.strokeStyle = '#5A3D20';
+  ctx.beginPath();
+  ctx.moveTo(x - 10, y - 1);
+  ctx.lineTo(x - 17, y + 1);
+  ctx.stroke();
+
+  // Escort horsemen with spears
+  const riders: Array<[number, number]> = [
+    [-14, -7],
+    [14, -7],
+    [-9, 8],
+    [9, 8],
+  ];
+  riders.forEach(([dx, dy], i) => {
+    const hx = x + dx;
+    const hy = c.y + dy + Math.sin(t * 0.016 + i) * 0.5;
+    ctx.fillStyle = '#8B5A2B';
+    ctx.beginPath(); ctx.ellipse(hx, hy, 4.2, 2.3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#5A3A1C';
+    ctx.fillRect(hx - 2.6, hy + 1.6, 0.9, 2.4);
+    ctx.fillRect(hx + 1.8, hy + 1.6, 0.9, 2.4);
+    ctx.fillStyle = '#2F4068';
+    ctx.fillRect(hx - 1, hy - 6.5, 2.2, 4.5);
+    ctx.beginPath(); ctx.arc(hx, hy - 7.6, 1.4, 0, Math.PI * 2); ctx.fillStyle = '#C9B07A'; ctx.fill();
+    ctx.strokeStyle = '#C8C8C8';
+    ctx.lineWidth = 0.5;
+    ctx.beginPath(); ctx.moveTo(hx + 1.2, hy - 6); ctx.lineTo(hx + 1.2, hy - 13); ctx.stroke();
+  });
 
   // Drivers walking beside the wagon
   const walkers: Array<[number, number]> = [
-    [-22, 2],
-    [22, 2],
-    [-2, 10],
-    [-20, -10],
-    [20, -10],
+    [-6, 10],
+    [6, 10],
+    [-20, -6],
   ];
   walkers.forEach(([dx, dy], i) => {
-    const wx = c.x + dx;
-    const wy = c.y + dy + Math.sin(t * 0.014 + i) * 0.8;
+    const wx = x + dx;
+    const wy = c.y + dy + Math.sin(t * 0.014 + i) * 0.6;
     ctx.fillStyle = '#5A4632';
-    ctx.fillRect(wx - 1.2, wy - 5, 2.4, 5);
-    ctx.beginPath();
-    ctx.arc(wx, wy - 6, 1.4, 0, Math.PI * 2);
-    ctx.fillStyle = '#E6C49A';
-    ctx.fill();
+    ctx.fillRect(wx - 1.3, wy - 5, 2.6, 5);
+    ctx.fillStyle = '#6B4F2E';
+    ctx.fillRect(wx - 1.3, wy - 1, 0.9, 3.2);
+    ctx.fillRect(wx + 0.4, wy - 1, 0.9, 3.2);
+    ctx.beginPath(); ctx.arc(wx, wy - 6.2, 1.5, 0, Math.PI * 2); ctx.fillStyle = '#E6C49A'; ctx.fill();
   });
+  ctx.restore();
 }
 
 /** The whole opening: the caravan walks in, then the outpost is raised where it stops */
 export function drawCaravanIntro(ctx: CanvasRenderingContext2D, t: number, keepGx: number, keepGy: number) {
-  const walkT = Math.min(1, t / CARAVAN_WALK_MS);
-  const eased = 1 - (1 - walkT) * (1 - walkT);
-  const toGx = keepGx + CARAVAN_OFFSET_TO_KEEP.gx;
-  const toGy = keepGy + CARAVAN_OFFSET_TO_KEEP.gy;
-  const gx = CARAVAN_FROM.gx + (toGx - CARAVAN_FROM.gx) * eased;
-  const gy = CARAVAN_FROM.gy + (toGy - CARAVAN_FROM.gy) * eased;
+  const { gx, gy } = caravanGridAt(t, keepGx, keepGy);
 
   // The caravan leaves once the outpost is raised
   const leaving = t - CARAVAN_WALK_MS - CARAVAN_BUILD_MS;
@@ -221,4 +283,41 @@ export function drawCaravanIntro(ctx: CanvasRenderingContext2D, t: number, keepG
 
   const buildP = (t - CARAVAN_WALK_MS) / CARAVAN_BUILD_MS;
   drawWoodenOutpost(ctx, keepGx, keepGy, buildP);
+}
+
+/** Primitive storehouse before the stone castle: a wooden pallet with crates, sacks and a cloth cover */
+export function drawPrimitiveDepot(ctx: CanvasRenderingContext2D, gx: number, gy: number) {
+  isoBox(ctx, gx - 1.2, gy - 1.2, gx + 1.2, gy + 1.2, 0, 3, '#A8844E', '#7A5C34', '#5E4526');
+  // crates
+  isoBox(ctx, gx - 0.9, gy - 0.6, gx - 0.1, gy + 0.2, 3, 7, '#B98D52', '#8A6236', '#6B4A28');
+  isoBox(ctx, gx + 0.1, gy - 0.9, gx + 0.8, gy - 0.1, 3, 5, '#C49A5E', '#927045', '#72532F');
+  // sacks on the front
+  for (const [sx, sy] of [[0.4, 0.6], [0.9, 0.4]] as Array<[number, number]>) {
+    const g = gridToIsoLocal(gx + sx, gy + sy);
+    ctx.beginPath();
+    ctx.ellipse(g.x, g.y - 4, 4.2, 3.4, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#D9C7A0';
+    ctx.fill();
+    ctx.strokeStyle = '#8F7C57';
+    ctx.lineWidth = 0.6;
+    ctx.stroke();
+  }
+  // four posts with a ridge pole: open-sided, so the crates stay visible
+  const top = 14;
+  const corner = (dx: number, dy: number) => gridToIsoLocal(gx + dx, gy + dy);
+  const posts = [corner(-1.1, -1.1), corner(1.1, -1.1), corner(1.1, 1.1), corner(-1.1, 1.1)];
+  ctx.strokeStyle = '#5E4226';
+  ctx.lineWidth = 1;
+  for (const p of posts) {
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(p.x, p.y - top);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(posts[0].x, posts[0].y - top);
+  ctx.lineTo(posts[2].x, posts[2].y - top);
+  ctx.moveTo(posts[1].x, posts[1].y - top);
+  ctx.lineTo(posts[3].x, posts[3].y - top);
+  ctx.stroke();
 }
