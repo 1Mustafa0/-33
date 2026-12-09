@@ -1,4 +1,5 @@
 import { GAME_BALANCE, type EconomicBuildingType } from '../config/balance';
+import { computeFacilityRoute } from './facilityRoutes';
 import { getProductionModifiers } from './tech';
 import { consumeReserve } from './reserves';
 import type {
@@ -652,7 +653,33 @@ function wouldCrossClosedGate(
   return false;
 }
 
+const DEFAULT_CARRIER_ROUTES = new Map<string, { source: GridPoint[]; depot: GridPoint[] }>(
+  CARRIER_SPECS.map((spec) => [spec.id, { source: spec.toSourcePath, depot: spec.toDepotPath }])
+);
+
+/**
+ * Points each carrier at the route to its building's current door. Facilities
+ * left at their authored spot keep the hand-drawn routes.
+ */
+export function applyFacilityRoutes(state: GameState): void {
+  for (const spec of CARRIER_SPECS) {
+    const def = DEFAULT_CARRIER_ROUTES.get(spec.id);
+    if (!def || def.source.length === 0) continue;
+    const depot = def.source[0];
+    const door = def.source[def.source.length - 1];
+    const routed = computeFacilityRoute(state, spec.facilityId, depot, door);
+    if (routed) {
+      spec.toSourcePath = routed;
+      spec.toDepotPath = [...routed].reverse();
+    } else {
+      spec.toSourcePath = def.source;
+      spec.toDepotPath = def.depot;
+    }
+  }
+}
+
 export function stepCastleLogistics(state: GameState, dt: number): void {
+  applyFacilityRoutes(state);
   ensureLogisticsState(state);
 
   const worldMods = getProductionModifiers(state);

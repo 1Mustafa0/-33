@@ -113,3 +113,42 @@ console.log('PLACEMENT_RESOURCE_GROUND_PASS');
   applyPlacedOrigins({});
 }
 console.log('PLACEMENT_WORKERS_PASS');
+
+// Carrier routes follow a moved workshop without crossing walls or water
+{
+  const { computeFacilityRoute } = await import('../src/engine/facilityRoutes');
+  const { getCachedSyncedStageData } = await import('../src/engine/terrainSync');
+  const { CITADEL_WALL_BOUNDS: W } = await import('../src/config/architecture');
+  const world = createInitialGameState('normal', 777, 'frontier');
+  world.structures.find((x) => x.id === 'farm_1')!.built = true;
+  world.placements = { farm_1: { gx: 4, gy: 4 } };
+  const depot = { gx: 31.6, gy: 27.6 };
+  const door = { gx: 37.5, gy: 22.5 };
+  const route = computeFacilityRoute(world, 'farm_1', depot, door);
+  assert.ok(route && route.length >= 2, 'route found');
+  assert.deepEqual(route![0], depot, 'starts at the depot');
+  // The door moved with the farm, so the route ends at the new door, not the old one
+  const newDoor = route![route!.length - 1];
+  assert.notEqual(newDoor.gx, door.gx, 'door moved with the farm');
+
+  const terrain = getCachedSyncedStageData(world.seed, 1);
+  const tileAt = (x: number, y: number) => {
+    const onV = (x === W.minX || x === W.maxX) && y >= W.minY && y <= W.maxY;
+    const onH = (y === W.minY || y === W.maxY) && x >= W.minX && x <= W.maxX;
+    const isGate = x === W.maxX && y >= W.gateYStart && y <= W.gateYEnd;
+    return { wall: (onV || onH) && !isGate, kind: terrain.lookup.get(`${x},${y}`)?.kind };
+  };
+  for (let i = 0; i < route!.length - 1; i++) {
+    const a = route![i];
+    const b = route![i + 1];
+    const steps = Math.ceil(Math.max(Math.abs(b.gx - a.gx), Math.abs(b.gy - a.gy)) * 4);
+    for (let k = 0; k <= steps; k++) {
+      const x = Math.floor(a.gx + ((b.gx - a.gx) * k) / steps);
+      const y = Math.floor(a.gy + ((b.gy - a.gy) * k) / steps);
+      const t = tileAt(x, y);
+      assert.equal(t.wall, false, `segment ${i} crosses a wall at ${x},${y}`);
+      assert.ok(t.kind !== 'water' && t.kind !== 'mount', `segment ${i} crosses ${t.kind} at ${x},${y}`);
+    }
+  }
+}
+console.log('PLACEMENT_ROUTES_PASS');

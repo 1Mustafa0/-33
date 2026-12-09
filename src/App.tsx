@@ -58,6 +58,7 @@ import { DiplomacyInbox } from './components/DiplomacyInbox';
 import { BuildMenu } from './components/BuildMenu';
 import { STAGE1_BLUEPRINTS, applyPlacedOrigins, isFreePlaceable } from './config/architecture';
 import { isoGridToSimPoint } from './engine/isoGrid';
+import { applyFacilityRoutes } from './engine/logistics';
 import { checkFreePlacement, placementOriginFromCursor } from './engine/placement';
 import { TECH_NODES } from './data/techTree';
 import { MERC_SPECS, type MercId } from './engine/mercenaries';
@@ -386,6 +387,7 @@ export default function App() {
     s.placements = { ...(s.placements ?? {}), [placingId]: { gx: origin.minGx, gy: origin.minGy } };
     applyPlacedOrigins(s.placements);
     relocateFacilityCivilians(s);
+    applyFacilityRoutes(s);
     const bp = STAGE1_BLUEPRINTS[placingId];
     const pt = isoGridToSimPoint(bp.anchorGx, bp.anchorGy);
     target.x = pt.x;
@@ -413,6 +415,7 @@ export default function App() {
     if (s.placements) delete s.placements[structureId];
     applyPlacedOrigins(s.placements);
     relocateFacilityCivilians(s);
+    applyFacilityRoutes(s);
     if (s.selectedStructureId === structureId) s.selectedStructureId = null;
     addChronicle(s, 'economy', `تم هدم ${target.name} واسترداد نصف تكلفته الأساسية.`);
     forceSyncUI();
