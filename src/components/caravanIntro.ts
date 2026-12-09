@@ -171,6 +171,17 @@ function wheel(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number,
   ctx.ellipse(cx, cy, r * 0.82, r * 0.57, 0, 0, Math.PI * 2);
   ctx.fillStyle = '#7A5230';
   ctx.fill();
+  // iron tyre with a highlight on the top edge
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, r * 0.98, r * 0.68, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = '#4B4B4F';
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(cx, cy - 0.3, r * 0.94, r * 0.62, 0, Math.PI * 1.1, Math.PI * 1.9);
+  ctx.strokeStyle = '#9A9AA0';
+  ctx.lineWidth = 0.4;
+  ctx.stroke();
   ctx.strokeStyle = '#4A2F16';
   ctx.lineWidth = 0.5;
   for (let i = 0; i < 6; i++) {
@@ -251,16 +262,63 @@ export function drawCaravan(ctx: CanvasRenderingContext2D, gx: number, gy: numbe
     ctx.moveTo(ox - 5, oy - 3.6);
     ctx.lineTo(ox - 6, oy - 5.4);
     ctx.stroke();
+    // harness strap across the chest and a brass bell
+    ctx.strokeStyle = '#2E1C0E';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(ox - 2, oy - 3.4);
+    ctx.lineTo(ox + 1.5, oy + 1.2);
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(ox + 1, oy - 3.2, 0.7, 0, Math.PI * 2); ctx.fillStyle = '#D4A74A'; ctx.fill();
   }
+  // Yoke bar across both necks
+  ctx.strokeStyle = '#5A3A1C';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(x - 20, y - 2.5);
+  ctx.lineTo(x - 26, y - 1.5);
+  ctx.stroke();
 
   // Wagon bed and sideboards
   woodBox(ctx, x - 10, y - 8, 20, 6, '#7A5530', '#4E3519');
   for (let i = 0; i < 3; i++) ctx.fillRect(x - 10, y - 8 + i * 2, 20, 0.4);
+  // Spear bundle lashed to the sideboard
+  ctx.strokeStyle = '#8A6A3A';
+  ctx.lineWidth = 0.7;
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath();
+    ctx.moveTo(x + 9.5 + i * 0.3, y - 9 - i * 0.2);
+    ctx.lineTo(x + 10.5 + i * 0.3, y - 19 - i * 0.2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#B9BEC4';
+  ctx.beginPath();
+  ctx.moveTo(x + 9.5, y - 19);
+  ctx.lineTo(x + 10.5, y - 22);
+  ctx.lineTo(x + 11, y - 19);
+  ctx.fill();
   // Cargo: sacks, barrels and crates piled in the bed
   ctx.beginPath(); ctx.ellipse(x - 6, y - 10.5, 3, 2.4, 0, 0, Math.PI * 2); ctx.fillStyle = '#C8AE76'; ctx.fill();
   ctx.beginPath(); ctx.ellipse(x - 1, y - 11, 3.3, 2.6, 0, 0, Math.PI * 2); ctx.fillStyle = '#B89858'; ctx.fill();
-  woodBox(ctx, x + 3, y - 13, 4, 4, '#9A6E3E', '#6B4A26');
-  ctx.beginPath(); ctx.ellipse(x + 7, y - 9.5, 2.2, 2.6, 0, 0, Math.PI * 2); ctx.fillStyle = '#6E4A2A'; ctx.fill();
+  // Hooped barrel with two iron bands and a bung
+  ctx.beginPath(); ctx.ellipse(x + 7, y - 10, 2.4, 2.9, 0, 0, Math.PI * 2); ctx.fillStyle = '#6E4A2A'; ctx.fill();
+  ctx.strokeStyle = '#3D3D42';
+  ctx.lineWidth = 0.6;
+  for (const hy of [-12.6, -9.6]) {
+    ctx.beginPath(); ctx.ellipse(x + 7, y + hy, 2.4, 0.9, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.fillStyle = '#2A1A0C';
+  ctx.fillRect(x + 6.6, y - 13.4, 0.8, 0.8);
+  // Crate with a rope cross-tie
+  woodBox(ctx, x + 2.5, y - 14, 4, 4, '#9A6E3E', '#6B4A26');
+  ctx.strokeStyle = '#D8C48E';
+  ctx.beginPath();
+  ctx.moveTo(x + 2.5, y - 12); ctx.lineTo(x + 6.5, y - 12);
+  ctx.stroke();
+  // Water skin hanging from the hoop
+  ctx.beginPath(); ctx.ellipse(x - 1.5, y - 6.5, 1.5, 2.2, 0.2, 0, Math.PI * 2); ctx.fillStyle = '#7A5A34'; ctx.fill();
+  ctx.fillStyle = '#4A3018';
+  ctx.fillRect(x - 1.8, y - 9, 0.6, 1);
 
   // Canvas tilt over hoops, with a lit and a shaded half and rope ties
   ctx.strokeStyle = '#5A3D20';
@@ -287,6 +345,20 @@ export function drawCaravan(ctx: CanvasRenderingContext2D, gx: number, gy: numbe
   ctx.strokeStyle = '#A8925E';
   ctx.lineWidth = 0.5;
   ctx.stroke();
+  // stitched seam and a rolled bottom edge
+  ctx.setLineDash([1, 1]);
+  ctx.beginPath();
+  ctx.moveTo(x - 3, y - 13.5);
+  ctx.quadraticCurveTo(x - 1, y - 18, x + 4, y - 14.5);
+  ctx.strokeStyle = '#B8A57E';
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#D8CBA8';
+  ctx.fillRect(x - 10, y - 8.8, 20, 0.9);
+  // Lantern on the front hoop
+  ctx.fillStyle = '#4A3018';
+  ctx.fillRect(x - 9.2, y - 16, 0.5, 4);
+  ctx.beginPath(); ctx.arc(x - 9, y - 16.6, 1.1, 0, Math.PI * 2); ctx.fillStyle = '#FFD27A'; ctx.fill();
 
   // Front board, driver's bench and the driver on it
   woodBox(ctx, x - 11.5, y - 9, 1.6, 9, '#6A4828', '#4A3018');
@@ -324,8 +396,31 @@ export function drawCaravan(ctx: CanvasRenderingContext2D, gx: number, gy: numbe
     ctx.ellipse(hx + 4.4, hy - 1.6, 1.9, 1.6, 0.2, 0, Math.PI * 2);
     ctx.fillStyle = '#7A4B24';
     ctx.fill();
-    ctx.fillStyle = '#2F4068';
-    ctx.fillRect(hx - 1, hy - 6.5, 2.4, 4.6);
+    // saddle cloth and shield on the flank
+    ctx.beginPath(); ctx.ellipse(hx - 0.5, hy - 1.2, 2.2, 1.2, 0, 0, Math.PI * 2);
+    ctx.fillStyle = i % 2 === 0 ? '#2F5BA8' : '#C0392B';
+    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(hx - 2.6, hy + 0.4, 1.3, 1.8, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#B8A57E';
+    ctx.fill();
+    ctx.strokeStyle = '#3D3D42';
+    ctx.lineWidth = 0.4;
+    ctx.stroke();
+    // cloak and tunic
+    ctx.beginPath();
+    ctx.moveTo(hx - 1.4, hy - 6.2);
+    ctx.lineTo(hx + 1.6, hy - 6.2);
+    ctx.lineTo(hx - 2.6, hy - 1.5);
+    ctx.closePath();
+    ctx.fillStyle = i % 2 === 0 ? '#2F4068' : '#5A2A22';
+    ctx.fill();
+    // helmet with a crest
+    ctx.beginPath();
+    ctx.arc(hx + 0.2, hy - 7.6, 1.6, Math.PI, 0);
+    ctx.fillStyle = '#B8BCC4';
+    ctx.fill();
+    ctx.fillStyle = '#C0392B';
+    ctx.fillRect(hx - 0.1, hy - 9.4, 0.6, 1.4);
     ctx.beginPath();
     ctx.arc(hx + 0.2, hy - 7.6, 1.4, 0, Math.PI * 2);
     ctx.fillStyle = '#D6BE8A';
@@ -366,6 +461,17 @@ export function drawCaravan(ctx: CanvasRenderingContext2D, gx: number, gy: numbe
     ctx.arc(wx, wy - 6.4, 1.5, 0, Math.PI * 2);
     ctx.fillStyle = '#E6C49A';
     ctx.fill();
+    // wide-brimmed hat and a belt
+    ctx.fillStyle = '#7A5A34';
+    ctx.fillRect(wx - 2.4, wy - 7.8, 4.8, 0.8);
+    ctx.beginPath();
+    ctx.moveTo(wx - 1.5, wy - 7.9);
+    ctx.lineTo(wx + 1.5, wy - 7.9);
+    ctx.lineTo(wx + 1, wy - 9.6);
+    ctx.lineTo(wx - 1, wy - 9.6);
+    ctx.fill();
+    ctx.fillStyle = '#3A2A18';
+    ctx.fillRect(wx - 1.6, wy - 3.2, 3.2, 0.6);
     ctx.strokeStyle = '#6B4A28';
     ctx.lineWidth = 0.6;
     ctx.beginPath();
