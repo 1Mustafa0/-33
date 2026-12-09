@@ -509,6 +509,8 @@ export interface GameState {
   selectedStructureId: string | null;
   /** Player-chosen origins (top-left tile) for free-placeable buildings. */
   placements?: Record<string, { gx: number; gy: number }>;
+  /** True when the campaign began with a caravan (small outpost crews) */
+  caravanStart?: boolean;
   units: UnitEntity[];
   projectiles: ProjectileEntity[];
   particles: ParticleEntity[];

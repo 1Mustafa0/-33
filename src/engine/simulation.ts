@@ -603,6 +603,14 @@ function applyFrontierStart(state: GameState, _difficulty: DifficultyLevel): voi
  * gathered. Gold is kept for trade.
  */
 export const CARAVAN_START_POPULATION = 5;
+/** Crew size of each building in a caravan campaign: a small outpost cannot staff a farm of 20 */
+export const CARAVAN_CREW_SIZE: Record<'farm' | 'market' | 'lumber' | 'quarry' | 'forge', number> = {
+  farm: 3,
+  market: 2,
+  lumber: 2,
+  quarry: 2,
+  forge: 0,
+};
 export const CARAVAN_START_CAVALRY = 4;
 export const CARAVAN_START_RESOURCES = { food: 120, wood: 200, stone: 60, iron: 20, gold: 60 } as const;
 
@@ -623,6 +631,7 @@ function applyCaravanStart(state: GameState): void {
     outpost.workersAssigned = 0;
   }
   state.resources = { ...CARAVAN_START_RESOURCES };
+  state.caravanStart = true;
   // No building window opens over the opening scene
   state.selectedStructureId = null;
   // Only the caravan's people exist at first: no workers on the land until the caravan brings them
@@ -3073,7 +3082,9 @@ export function autoStaffNewFacility(state: GameState, structureId: string): voi
   const total = state.civilianPopulation ?? GAME_BALANCE.startingPopulation;
   const used = facilities.filter((f) => f.id !== structureId && f.built).reduce((a, f) => a + f.workers, 0);
   const want = Math.min(
-    GAME_BALANCE.startingWorkers[target.type as 'farm' | 'market' | 'lumber' | 'quarry' | 'forge'] ?? 4,
+    (state.caravanStart
+      ? CARAVAN_CREW_SIZE
+      : GAME_BALANCE.startingWorkers)[target.type as 'farm' | 'market' | 'lumber' | 'quarry' | 'forge'] ?? 4,
     Math.max(0, total - used)
   );
   if (want <= 0) return;
