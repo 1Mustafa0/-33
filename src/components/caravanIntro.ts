@@ -490,13 +490,9 @@ export function drawCaravan(ctx: CanvasRenderingContext2D, gx: number, gy: numbe
 export function drawCaravanIntro(ctx: CanvasRenderingContext2D, t: number, keepGx: number, keepGy: number) {
   const { gx, gy } = caravanGridAt(t, keepGx, keepGy);
 
-  // The caravan leaves once the outpost is raised
-  const leaving = t - CARAVAN_WALK_MS - CARAVAN_BUILD_MS;
-  const alpha = leaving > 0 ? Math.max(0, 1 - leaving / CARAVAN_HOLD_MS) : 1;
-  if (alpha > 0) {
-    ctx.globalAlpha = alpha;
+  // The caravan is gone the moment it arrives; its people appear on the land at that moment
+  if (t < CARAVAN_WALK_MS) {
     drawCaravan(ctx, gx, gy, t);
-    ctx.globalAlpha = 1;
   }
 
   const buildP = (t - CARAVAN_WALK_MS) / CARAVAN_BUILD_MS;

@@ -3034,6 +3034,36 @@ export function stepGameSimulation(state: GameState, rawDt: number): void {
 }
 
 /** Puts idle townsfolk to work in a freshly built production facility (player can still re-balance). */
+/**
+ * Keeps the people on the map in step with each facility's worker count. A worker is
+ * taken from the idle citizens and walks to the facility; when a facility loses workers
+ * they go back to the idle crowd. A facility with no workers produces nothing.
+ */
+export function syncFacilityCivilians(state: GameState): void {
+  const civs = state.civilians ?? [];
+  const isAvailable = (c: CivilianEntity) => c.state !== 'dead' && c.state !== 'sheltered' && c.state !== 'fleeing';
+  for (const st of state.structures) {
+    if (!['farm', 'lumber', 'quarry', 'market', 'forge'].includes(st.type)) continue;
+    const want = st.built && st.hp > 0 ? Math.max(0, st.workersAssigned ?? 0) : 0;
+    const bound = civs.filter((c) => c.facilityId === st.id);
+    for (const c of bound.slice(want)) {
+      c.facilityId = undefined;
+      c.anchorOffset = undefined;
+    }
+    const kept = Math.min(bound.length, want);
+    const need = want - kept;
+    if (need <= 0) continue;
+    const idle = civs.filter((c) => !c.facilityId && isAvailable(c)).slice(0, need);
+    idle.forEach((c, i) => {
+      const k = kept + i;
+      c.facilityId = st.id;
+      c.anchorOffset = { dx: (k % 3) * 0.8 - 0.8, dy: Math.floor(k / 3) * 0.8 - 0.4 };
+      c.state = 'working';
+    });
+  }
+  relocateFacilityCivilians(state);
+}
+
 export function autoStaffNewFacility(state: GameState, structureId: string): void {
   const target = state.structures.find((item) => item.id === structureId);
   if (!target || !target.built) return;
@@ -3050,6 +3080,7 @@ export function autoStaffNewFacility(state: GameState, structureId: string): voi
   setFacilityWorkers(facilities, structureId, want, total, false);
   const f = facilities.find((item) => item.id === structureId);
   if (f) target.workersAssigned = f.workers;
+  syncFacilityCivilians(state);
   state.ratesPerMin = computeRatesPerMin(state);
 }
 

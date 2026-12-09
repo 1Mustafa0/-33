@@ -92,6 +92,7 @@ import {
   buildDefenseWork,
   spendResources,
   relocateFacilityCivilians,
+  syncFacilityCivilians,
   stanceFromRelation,
   stepGameSimulation,
   uid,
@@ -423,6 +424,7 @@ export default function App() {
     target.workersAssigned = 0;
     if (s.placements) delete s.placements[structureId];
     applyPlacedOrigins(s.placements);
+    syncFacilityCivilians(s);
     relocateFacilityCivilians(s);
     applyFacilityRoutes(s);
     if (s.selectedStructureId === structureId) s.selectedStructureId = null;
@@ -501,6 +503,7 @@ export default function App() {
         target.workersAssigned = f.workers;
         target.lockedByPlayer = f.lockedByPlayer;
       }
+      syncFacilityCivilians(s);
       s.ratesPerMin = computeRatesPerMin(s);
       forceSyncUI();
     }
