@@ -283,6 +283,8 @@ export default function App() {
         forceSyncUI();
         return;
       }
+      // One floating window at a time: picking a building closes the build menu
+      if (structureId) setBuildMenuOpen(false);
       stateRef.current.selectedStructureId = structureId;
       if (structureId?.startsWith('barracks')) {
         setDrawerTab('barracks');
@@ -337,6 +339,7 @@ export default function App() {
     if (!target.built && isFreePlaceable(structureId)) {
       setPlacingId(structureId);
       setBuildMenuOpen(false);
+      s.selectedStructureId = null;
       addChronicle(s, 'economy', `اختر مكانًا على الأرض لوضع ${target.name}.`);
       forceSyncUI();
       return;
@@ -1622,7 +1625,15 @@ export default function App() {
               <div className="ctl-dock pointer-events-auto absolute bottom-3 left-3 md:left-1/2 md:-translate-x-1/2 z-20 gap-2">
                 <button
                   type="button"
-                  onClick={() => setBuildMenuOpen((o) => !o)}
+                  onClick={() => {
+                    const next = !buildMenuOpen;
+                    // Opening the build menu closes the building window
+                    if (next) {
+                      stateRef.current.selectedStructureId = null;
+                      forceSyncUI();
+                    }
+                    setBuildMenuOpen(next);
+                  }}
                   aria-pressed={buildMenuOpen}
                   className={`ctl ${buildMenuOpen ? 'command-btn-gold' : 'command-btn-dark'}`}
                 >
