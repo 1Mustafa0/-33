@@ -14,6 +14,18 @@ export interface Resources {
 
 export type ResourceKey = keyof Resources;
 
+/** palisade: wooden fence of the outpost; stone: wall of the stone castle */
+export type WallKind = 'palisade' | 'stone';
+
+export interface WallSegment {
+  id: string;
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  kind: WallKind;
+}
+
 export type WorldResourceId =
   | 'wheat'
   | 'fish'
@@ -509,6 +521,8 @@ export interface GameState {
   selectedStructureId: string | null;
   /** Player-chosen origins (top-left tile) for free-placeable buildings. */
   placements?: Record<string, { gx: number; gy: number }>;
+  /** Walls the player drew: straight or diagonal lines of tiles between two grid points */
+  wallSegments?: WallSegment[];
   /** True when the campaign began with a caravan (small outpost crews) */
   caravanStart?: boolean;
   units: UnitEntity[];
