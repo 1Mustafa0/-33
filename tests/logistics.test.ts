@@ -35,9 +35,10 @@ assert.ok(
   state.resources.food < startFood,
   'Food only drains from upkeep before farm shipment arrives'
 );
-assert.ok(
-  state.resources.gold < startGold,
-  'Gold only drains from army upkeep before caravan shipment arrives'
+assert.equal(
+  state.resources.gold,
+  startGold,
+  'Soldiers draw no wages, so gold does not drain before caravan shipment arrives'
 );
 
 const inTransit = getTotalLogisticsInTransit(state);

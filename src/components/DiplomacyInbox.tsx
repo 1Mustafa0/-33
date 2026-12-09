@@ -10,9 +10,42 @@ interface Props {
   onOpenKingdom: (kingdomId: string) => void;
 }
 
+/** How long a message stays on screen before it fades away */
+const MESSAGE_SHOW_MS = 30000;
+
 export const DiplomacyInbox: React.FC<Props> = ({ events, kingdoms, onResolve, onOpenKingdom }) => {
   const [err, setErr] = React.useState<string | null>(null);
-  const shown = events.slice(0, 3);
+  const [seenAt, setSeenAt] = React.useState<Record<string, number>>({});
+  const [faded, setFaded] = React.useState<Record<string, true>>({});
+
+  // Remember when each message first appeared
+  React.useEffect(() => {
+    const now = Date.now();
+    const fresh: Record<string, number> = {};
+    for (const ev of events) if (!seenAt[ev.id]) fresh[ev.id] = now;
+    if (Object.keys(fresh).length > 0) setSeenAt((prev) => ({ ...prev, ...fresh }));
+  }, [events, seenAt]);
+
+  // Fade messages once their time is up; a faded message does not come back
+  React.useEffect(() => {
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setFaded((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const [id, t] of Object.entries(seenAt)) {
+          if (!next[id] && now - t >= MESSAGE_SHOW_MS) {
+            next[id] = true;
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [seenAt]);
+
+  const shown = events.filter((ev) => !faded[ev.id]).slice(0, 3);
   if (shown.length === 0) return null;
   return (
     <div

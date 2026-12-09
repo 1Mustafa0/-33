@@ -42,8 +42,8 @@ assert.equal(breakdown.workerFoodUpkeepPerDay, 20, '40 workers consume 20 food/d
 assert.equal(breakdown.armyFoodUpkeepPerDay, 34, 'Starting army consumes 34 food/day');
 assert.equal(breakdown.netPerDay.food, 6, 'Starting net food MUST be +6/day');
 assert.equal(breakdown.grossIncomePerDay.gold, 24, '12 market workers produce 24 gold/day');
-assert.equal(breakdown.armyGoldUpkeepPerDay, 21, 'Starting army consumes 21 gold/day');
-assert.equal(breakdown.netPerDay.gold, 3, 'Starting net gold MUST be +3/day');
+assert.equal(breakdown.armyGoldUpkeepPerDay, 0, 'Soldiers draw no gold wages');
+assert.equal(breakdown.netPerDay.gold, 24, 'Starting net gold is +24/day: soldiers draw no wages');
 assert.equal(breakdown.netPerDay.wood, 10, '5 lumber workers produce +10 wood/day');
 assert.equal(breakdown.netPerDay.stone, 4.5, '3 quarry workers produce +4.5 stone/day');
 
@@ -110,8 +110,8 @@ assert.ok(foodFlow.consumptionLines.some((l) => l.label.includes('حرس الر�
 
 const goldFlow = getResourceFlowDetails('gold', initialFacilities, startingSoldiers, breakdown);
 assert.equal(goldFlow.totalIncome, 24);
-assert.equal(goldFlow.totalConsumption, 21);
-assert.equal(goldFlow.net, 3);
+assert.equal(goldFlow.totalConsumption, 0, 'Soldiers draw no wages');
+assert.equal(goldFlow.net, 24);
 
 console.log('STAGE_1_TEST_PASS', {
   netFoodPerDay: breakdown.netPerDay.food,

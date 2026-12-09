@@ -9,10 +9,10 @@ const keep = st('keep_main');
 
 // First buildings need the right keep level and their prerequisites
 assert.equal(getBuildRequirement(s, st('farm_1')), null, 'farm is open at keep 1');
-assert.match(getBuildRequirement(s, st('barracks_1'))!, /مستوى 2/, 'barracks needs keep 2');
-assert.match(getBuildRequirement(s, st('gate_south'))!, /مستوى 2/, 'gate needs keep 2 first');
+assert.equal(getBuildRequirement(s, st('barracks_1')), null, 'barracks is open at keep 1');
+assert.equal(getBuildRequirement(s, st('gate_south')), null, 'gate is open without a keep level');
 s.structures.find((x) => x.id === 'keep_main')!.level = 2;
-assert.match(getBuildRequirement(s, st('gate_south'))!, /ابنِ/, 'then a quarry');
+assert.equal(getBuildRequirement(s, st('gate_south')), null, 'gate needs no prerequisite building');
 s.structures.find((x) => x.id === 'keep_main')!.level = 1;
 
 // Keep upgrades: buildings and houses are required

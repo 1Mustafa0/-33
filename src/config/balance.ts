@@ -91,7 +91,7 @@ export const GAME_BALANCE = {
       weaponsRequired: 1,
       toolsRequired: 0,
       populationCost: 1,
-      dailyUpkeep: { food: 1, gold: 0.5 },
+      dailyUpkeep: { food: 1, gold: 0 },
       hp: 150,
       attack: 18,
       speed: 48,
@@ -107,7 +107,7 @@ export const GAME_BALANCE = {
       weaponsRequired: 1,
       toolsRequired: 0,
       populationCost: 1,
-      dailyUpkeep: { food: 1, gold: 0.6 },
+      dailyUpkeep: { food: 1, gold: 0 },
       hp: 95,
       attack: 20,
       speed: 44,
@@ -123,7 +123,7 @@ export const GAME_BALANCE = {
       weaponsRequired: 2,
       toolsRequired: 0,
       populationCost: 1,
-      dailyUpkeep: { food: 2, gold: 1.5 },
+      dailyUpkeep: { food: 2, gold: 0 },
       hp: 230,
       attack: 34,
       speed: 86,
@@ -139,7 +139,7 @@ export const GAME_BALANCE = {
       weaponsRequired: 0,
       toolsRequired: 2,
       populationCost: 1,
-      dailyUpkeep: { food: 1, gold: 1 },
+      dailyUpkeep: { food: 1, gold: 0 },
       hp: 110,
       attack: 5,
       speed: 52,
@@ -268,8 +268,8 @@ export const GAME_BALANCE = {
     occupyImmediateLootRatio: 0.4,
     dailyTributeGold: 18,
     dailyTributeSpecialty: 12,
-    // كل جندي مرابط في قلعة محتلة يأكل ويتقاضى راتباً من خزينتك (سابقاً كانت الحامية تُكلّف 0)
-    garrisonUpkeepPerSoldier: { food: 1, gold: 0.5 },
+    // كل جندي مرابط في قلعة محتلة يأكل من مؤنك، والجنود لا يتقاضون رواتب
+    garrisonUpkeepPerSoldier: { food: 1, gold: 0 },
   },
 } as const;
 

@@ -54,7 +54,7 @@ export const MERC_SPECS: Record<MercId, MercSpec> = {
 
 export const MERC_IDS = Object.keys(MERC_SPECS) as MercId[];
 
-export const MERC_UPKEEP_GOLD_PER_DAY = 0.5;
+export const MERC_UPKEEP_GOLD_PER_DAY = 0;
 
 export function countMercenaries(state: GameState): number {
   return state.units.filter((u) => u.faction === 'player' && u.merc && u.hp > 0).length;

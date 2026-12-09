@@ -64,18 +64,7 @@ export function getBuildRequirement(state: GameState, s: CastleStructure): strin
     return null;
   }
 
-  if (!s.built) {
-    const req = FIRST_BUILD[s.type];
-    if (!req) return null;
-    if (keep < req.keep) return `تتطلب القصبة مستوى ${req.keep}`;
-    const missing = (req.needs ?? []).filter((t) => !builtOfType(state, t));
-    if (missing.length) return `ابنِ ${missing.map(nameOf).join(' و')} أولاً`;
-    return null;
-  }
-
-  // Upgrades of existing buildings: the keep must be at least the new level
-  const target = s.level + 1;
-  if (target > s.maxLevel) return null;
-  if (keep < Math.min(MAX_KEEP_LEVEL, target)) return `تتطلب القصبة مستوى ${Math.min(MAX_KEEP_LEVEL, target)}`;
+  // Every building is open to build and upgrade: no castle level or prerequisite gates them.
+  // Only the keep's own upgrades (above) keep their requirements.
   return null;
 }

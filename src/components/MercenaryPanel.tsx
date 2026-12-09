@@ -3,7 +3,6 @@ import { Coins, Swords } from 'lucide-react';
 import {
   MERC_IDS,
   MERC_SPECS,
-  MERC_UPKEEP_GOLD_PER_DAY,
   canHireMercenary,
   countMercenaries,
   mercenaryCap,
@@ -32,7 +31,7 @@ export const MercenaryPanel: React.FC<Props> = ({ state, onHire }) => {
           <Swords className="w-4 h-4" /> مرتزقة عرب
         </span>
         <span className="text-[11px] text-[#D8CEBE]">
-          <strong className="font-num">{count}</strong>/{cap} · أجرة {MERC_UPKEEP_GOLD_PER_DAY} ذهب/يوم لكل مقاتل
+          <strong className="font-num">{count}</strong>/{cap}
         </span>
       </div>
       {!built ? (
